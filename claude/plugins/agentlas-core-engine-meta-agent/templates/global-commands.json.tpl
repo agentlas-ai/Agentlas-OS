@@ -34,18 +34,10 @@
       "adapterPath": "AGENTS.md",
       "scope": "project",
       "status": "adapter-command-alias"
-    },
-    {
-      "runtime": "agentlas-terminal",
-      "command": "{{COMMAND_SLUG}}",
-      "adapterPath": "bin/{{COMMAND_SLUG}}",
-      "globalInstallPath": "agentlas run {{COMMAND_SLUG}}",
-      "scope": "terminal",
-      "status": "shell-command"
     }
   ],
   "postCreationUserMessage": {
     "required": true,
-    "template": "global_commands: Claude Code /{{COMMAND_SLUG}}; Codex /{{COMMAND_SLUG}}; Antigravity /{{COMMAND_SLUG}}; Agentlas terminal {{COMMAND_SLUG}} or agentlas run {{COMMAND_SLUG}}"
+    "template": "global_commands: Claude Code /{{COMMAND_SLUG}}; Codex /{{COMMAND_SLUG}}; Antigravity /{{COMMAND_SLUG}}"
   }
 }

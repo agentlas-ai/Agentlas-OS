@@ -576,12 +576,6 @@ def _command_adapter_body(runtime: str, command: str, slug: str, target: Path) -
             "all package reads and writes inside the package root.\n"
             '"""\n'
         )
-    if runtime == "agentlas-terminal" or target.parts[-2:-1] == ("bin",):
-        return (
-            "#!/usr/bin/env sh\n"
-            "set -eu\n"
-            f'exec "${{AGENTLAS_CLI:-agentlas}}" run "{command_name}" "$@"\n'
-        )
     return (
         f"# /{command_name}\n\n"
         "Read the package-root `AGENTS.md` as the canonical instructions.\n\n"
@@ -590,12 +584,17 @@ def _command_adapter_body(runtime: str, command: str, slug: str, target: Path) -
     )
 
 
+# A command row for a runtime that no longer exists. Published packages still carry such rows
+# (their `bin/<slug>` shell adapter ran the discontinued `agentlas` CLI): they are read, never
+# generated or required.
+RETIRED_COMMAND_RUNTIMES = frozenset({"agentlas-terminal"})
+
+
 def materialize_declared_command_adapters(workspace: Path, slug: str = "") -> dict[str, list[str]]:
     """Create missing files promised by `.agentlas/global-commands.json`.
 
     The command table is executable package structure, not documentation. This
-    pass never overwrites authored content; it only creates absent thin adapters
-    and restores the executable bit on a declared terminal adapter.
+    pass never overwrites authored content; it only creates absent thin adapters.
     """
 
     workspace = _require_safe_mutation_workspace(workspace)
@@ -614,24 +613,21 @@ def materialize_declared_command_adapters(workspace: Path, slug: str = "") -> di
     for index, row in enumerate(rows):
         if not isinstance(row, dict) or not row.get("adapterPath"):
             continue
+        runtime = str(row.get("runtime") or "")
+        if runtime in RETIRED_COMMAND_RUNTIMES:
+            continue
         relative = str(row["adapterPath"]).replace("\\", "/")
         target, problem = _safe_adapter_target(workspace, relative)
         if problem or target is None:
             warnings.append(f"commands[{index}]: {problem}")
             continue
-        runtime = str(row.get("runtime") or "")
         if target.exists():
-            if runtime == "agentlas-terminal" and target.is_file() and not os.access(target, os.X_OK):
-                target.chmod(target.stat().st_mode | 0o111)
-                written.append(f"{relative} (made executable)")
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(
             _command_adapter_body(runtime, str(row.get("command") or ""), package_slug, target),
             encoding="utf-8",
         )
-        if runtime == "agentlas-terminal":
-            target.chmod(target.stat().st_mode | 0o111)
         written.append(relative)
     return {"written": written, "warnings": warnings}
 
@@ -1306,6 +1302,8 @@ def _global_command_adapter_problems(workspace: Path, doc: dict[str, Any]) -> li
     for index, row in enumerate(rows):
         if not isinstance(row, dict) or "adapterPath" not in row:
             continue
+        if row.get("runtime") in RETIRED_COMMAND_RUNTIMES:
+            continue
         relative = str(row.get("adapterPath") or "").replace("\\", "/")
         target, problem = _safe_adapter_target(workspace, relative)
         if problem or target is None:
@@ -1319,8 +1317,6 @@ def _global_command_adapter_problems(workspace: Path, doc: dict[str, Any]) -> li
         except (OSError, ValueError):
             problems.append(f"commands[{index}].adapterPath escapes the package: {relative}")
             continue
-        if row.get("runtime") == "agentlas-terminal" and not os.access(target, os.X_OK):
-            problems.append(f"commands[{index}].adapterPath is not executable: {relative}")
     return problems
 
 

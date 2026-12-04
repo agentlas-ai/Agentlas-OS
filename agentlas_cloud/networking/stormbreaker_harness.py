@@ -1,7 +1,7 @@
 """Canonical, host-neutral Stormbreaker Goal + UltraCode harness.
 
 This module is the single source of truth for the execution protocol used by
-Agentlas Desktop, Agentlas Terminal, Codex, Claude Code, and every other host.
+Agentlas Desktop, Codex, Claude Code, and every other host.
 Hosts may choose different tools or expose different live model inventories,
 but they must apply ``system_prompt`` verbatim and may not redefine Goal mode or
 UltraCode mode locally.

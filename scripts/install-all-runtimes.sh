@@ -35,7 +35,7 @@ PYTHONPYCACHEPREFIX="$(agentlas_installer_python_cache_prefix)" || {
 }
 export PYTHONPYCACHEPREFIX
 
-release_ref="${HEPHAESTUS_REF:-os-v1.2.101}"
+release_ref="${HEPHAESTUS_REF:-os-v1.2.102}"
 version="${release_ref#os-}"
 repo_was_explicit="${HEPHAESTUS_REPO:-}"
 github_url_was_explicit="${HEPHAESTUS_GITHUB_URL:-}"
@@ -692,8 +692,8 @@ PY_NAMESPACE
   if [[ ! -e "$stage_dir/bin/Hephaestus" ]]; then
     ln -sfn hephaestus "$stage_dir/bin/Hephaestus" 2>/dev/null || true
   fi
-  # Agentlas Terminal owns the `agentlas` shell command as an independent
-  # product surface. Core must not shadow it with a Hephaestus alias.
+  # Core ships no `agentlas` shell command (that name belonged to a retired
+  # product); drop any stale one a previous stage left.
   rm -f "$stage_dir/bin/agentlas" 2>/dev/null || true
   rm -f "$stage_dir/bin/Hephaestus-build" "$stage_dir/bin/Hephaestus-search" \
         "$stage_dir/bin/Hephaestus-call" "$stage_dir/bin/Hephaestus-storm" \

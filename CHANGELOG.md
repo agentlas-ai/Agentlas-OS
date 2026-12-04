@@ -3,6 +3,10 @@
 > Entries describe behavior at each release. For current standalone defaults and retired commands, see [README.md](README.md).
 
 
+## 1.2.102 — 2026-12-04
+
+- Agentlas Terminal is discontinued. The engine no longer lists it as a product host, no longer generates the `bin/<slug>` adapter that ran the discontinued `agentlas run`, and the installed commands no longer mention it. Command rows of the retired runtime in already published packages are still read and skipped, so those packages keep loading. Use Agentlas Desktop: https://agentlas.cloud/desktop
+
 ## 1.2.101 — 2026-12-04
 
 - Three public commands replace the old fourteen: `/agentlas-build`, `/agentlas-cloud`, `/agentlas-network` (Codex: `$agentlas-build`, `$agentlas-cloud`, `$agentlas-network`). Every host adapter (Claude Code, Codex, Antigravity, Cursor, OpenCode, Kimi, OpenClaw, Hermes, Z Code, `~/.agents/skills`) now ships exactly these three, rendered from one registry (`contracts/command-registry.v2.json`) and one body each by `scripts/render-host-commands.py`.

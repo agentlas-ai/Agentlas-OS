@@ -416,28 +416,6 @@
       },
       "pin": {},
       "notes": "Spawns Tier-1 runtimes as children; native drivers for claude-code/codex, generic ACP runner for the rest."
-    },
-    {
-      "id": "agentlas-terminal",
-      "label": "Agentlas Terminal (Tier-0 orchestrator)",
-      "role": "tier0",
-      "grade": "E",
-      "installLevel": "L3",
-      "vendors": [
-        "local:ollama"
-      ],
-      "accessPath": "local",
-      "binary": "agentlas",
-      "configDir": null,
-      "entrypoint": null,
-      "hooks": {
-        "shape": "none"
-      },
-      "acp": {
-        "source": "client"
-      },
-      "pin": {},
-      "notes": "Shares Desktop's ACP runner through the vendored core."
     }
   ]
 }

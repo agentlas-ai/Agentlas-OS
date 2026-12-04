@@ -62,7 +62,7 @@ from .networking.lease_tools import LEASE_TOOLS, PURCHASE as LEASE_PURCHASE, QUO
 from .networking.takedown_tools import TAKEDOWN, TAKEDOWN_TOOLS, call_agent_takedown_tool
 
 PROTOCOL_VERSION = "2025-06-18"
-SERVER_INFO = {"name": "hephaestus-network", "version": "1.2.101"}
+SERVER_INFO = {"name": "hephaestus-network", "version": "1.2.102"}
 
 # Roots this process has already seeded, so only the first tool call in a
 # session pays the bootstrap cost.
@@ -2447,7 +2447,6 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
                     "producedBy": [
                         "Current host native executor (when runtime receipt telemetry is available)",
                         "hephaestus workforce execute --project <project> --goal-id <goal> --adapter-argv-json '[\"<host-adapter>\"]' (external host adapter)",
-                        "agentlas workforce \"<request>\" (Agentlas Terminal executor)",
                         "Agentlas Desktop Work (borrowed task force executor)",
                     ],
                     "adapterContractRef": "agentlas_cloud/workforce/host_executor.py",

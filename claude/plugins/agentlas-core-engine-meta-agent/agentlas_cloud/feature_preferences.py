@@ -34,9 +34,8 @@ _DESKTOP_HOSTS = frozenset(
     {"desktop", "agentlas-desktop", "agentlas_desktop", "runtime:desktop"}
 )
 # Agentlas product hosts that wire optional features themselves keep the
-# previous on-by-default behavior: Desktop, and the Agentlas Terminal, which
-# launches Core directly and may attach to the engine bundled with Desktop.
-_PRODUCT_HOSTS = _DESKTOP_HOSTS | frozenset({"agentlas-terminal"})
+# previous on-by-default behavior: Desktop.
+_PRODUCT_HOSTS = _DESKTOP_HOSTS
 _DESKTOP_DEFAULT_FEATURES = frozenset(
     {"project-bootstrap", "project-index", "memory-hooks", "context-map", "auto-update"}
 )
