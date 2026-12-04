@@ -110,7 +110,7 @@ plan before public or marketplace-ready output.
 ## System Agents - OS-Resident, Strip on Repackage (owner decision 2026-08-08)
 
 When the source is or becomes a team package, resolve the engine root as in
-hep-build Step 0 and follow `$ENGINE/system-agents/folder-rules.md`:
+/agentlas-build Step 0 and follow `$ENGINE/system-agents/folder-rules.md`:
 
 - REMOVE any package-authored pm-soul, memory-curator, policy-gate, or
   eval-qa member folder. These roles are OS builtins now; a copy inside the
@@ -135,7 +135,7 @@ hep-build Step 0 and follow `$ENGINE/system-agents/folder-rules.md`:
 ## Routing Contract — Non-Negotiable
 
 The routing card is the same artifact in all four builders. Author or repair it
-with `skills/routing-card-authoring/SKILL.md`, which states what belongs in every
+with `runtime-support/skills/routing-card-authoring/SKILL.md`, which states what belongs in every
 field, and copy `templates/routing-card.example.json` as the starting shape.
 Two rules from that spec decide whether the card is findable at all: open-world
 English `workforce.communities`, `skills`, `roles`, and `knowledge` concepts

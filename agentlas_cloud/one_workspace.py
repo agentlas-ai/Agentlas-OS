@@ -242,7 +242,7 @@ def _rule_re(name: str) -> "re.Pattern[str]":
     # Honour every declared flag, not just 'i': the Desktop executor compiles
     # `new RegExp(regex, flags)` and applies them all, so dropping 'm'/'s' here
     # made the byte-identical ruleset behave differently across surfaces
-    # (a pattern that declares 'im' and anchors a line needs MULTILINE — set 4).
+    # (a pattern that declares 'im' and anchors a line needs MULTILINE — 2026-08-12 set 4).
     flag_str = str(spec.get("flags", fallback["flags"]))
     flags = 0
     if "i" in flag_str:
@@ -252,8 +252,8 @@ def _rule_re(name: str) -> "re.Pattern[str]":
     if "s" in flag_str:
         flags |= re.DOTALL
     if name == "secretValueShapes":
-        # \b is ASCII in the desktop's RegExp: a key shape glued to a Hangul letter is a secret there, so it is here (
-        # flaw 11). This pattern has no \s, so ASCII mode changes nothing else.
+        # \b is ASCII in the desktop's RegExp: a key shape glued to a Hangul letter is a secret there, so it is here.
+        # This pattern has no \s, so ASCII mode changes nothing else.
         flags |= re.ASCII
     return re.compile(regex, flags)
 
@@ -772,7 +772,7 @@ def emit_ticket(
     one_id = read_one_id(root)
     evidence = _memory_evidence(evidence)
 
-    # Agentlas 2.0: a line is never lowered to a hypothesis for lack of the model's own evidence; where it came from is recorded by the host.
+    # a line is never lowered to a hypothesis for lack of the model's own evidence; where it came from is recorded by the host.
 
     body = content.strip()[: int(_rule("limits.ticketContentMaxChars", 600))]
     # G6 declares the id scheme in the ruleset, so read it instead of assuming it.
@@ -1001,7 +1001,7 @@ def _memory_evidence(*sources: Any) -> list[str]:
                 continue
             ref = value.strip()[:_MAX_EVIDENCE_ITEM_CHARS]
             if ref.startswith("supersedes:"):
-                continue   # D2: only the host writes this mark (a replacement it made itself); a citation a model hands in never names a line to forget with
+                continue   # only the host writes this mark (a replacement it made itself); a citation a model hands in never names a line to forget with
             if ref and ref not in seen:
                 if len(found) >= limit:
                     return found
@@ -1887,7 +1887,7 @@ def stop_hook(root: Path, payload: dict[str, Any], host: str = "") -> dict[str, 
         historical_custody = not os.environ.get("AGENTLAS_MEMORY_OWNER_NAMESPACE") or os.environ.get("AGENTLAS_MEMORY_OWNER_NAMESPACE", "").startswith("device-local:")
         if enabled and historical_custody:
             record_turn_summary(root, workspace, summary)
-        # Agentlas 2.0: Stop records the turn and nothing else (the host's excerpt of the reply, or the turn_summary of an old envelope). No queue, no worker,
+        # Stop records the turn and nothing else (the host's excerpt of the reply, or the turn_summary of an old envelope). No queue, no worker,
         # no model. What is worth keeping is written by the model through memory.record; an old envelope's candidates go through the same ticket receiver.
         if memory_enabled:
             try:
@@ -2119,7 +2119,7 @@ def _classify(
                 return ("merge", "near-duplicate-of-durable")
     if kind not in set(_rule("kinds.promotable", list(PROMOTABLE_KINDS))):
         return ("defer", f"kind-not-promotable:{kind}")
-    # Agentlas 2.0: no evidence is asked for and none is checked for shape; the secret, host-path, override-phrase and
+    # no evidence is asked for and none is checked for shape; the secret, host-path, override-phrase and
     # duplicate checks above stay, and the origin of a line is written by the host (origin_class, certainty).
     return ("admit", "accepted")
 
@@ -2954,7 +2954,7 @@ def _record_exposure(
         row = data.get(session_key) if isinstance(data.get(session_key), dict) else {}
         new_row: dict[str, Any] = {"at": _now(), "hashes": list(row.get("hashes") or [])[-200:]}
         if row.get("canon"):
-            new_row["canon"] = row["canon"]  # the memory-line ids of the capsule (canon_record) ride in the same row
+            new_row["canon"] = row["canon"]  # the memory-line ids of the K4c capsule (canon_record) ride in the same row
         if channel == "placeholder":
             new_row["placeholder"] = list(dict.fromkeys([*(row.get("placeholder") or []), *block_hashes]))[-50:]
         else:

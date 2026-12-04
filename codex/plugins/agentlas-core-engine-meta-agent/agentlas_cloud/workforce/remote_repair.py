@@ -15,7 +15,7 @@ Actions:
 - ``reselect``: this listing cannot serve the request; choose another candidate
   (``alternates`` carries some when the Hub call returned them) or another source.
 - ``republish``: only for the owner of the agent: the stored package is missing
-  or unusable, upload it again with ``/hep-upload``.
+  or unusable, upload it again with ``/agentlas-cloud upload``.
 - ``report``: the listing is inconsistent (hash or claim mismatch). Never run
   it; tell the user the Hub copy failed its own integrity check.
 """
@@ -48,7 +48,7 @@ _RESELECT = {
 _REPUBLISH = {
     "action": "republish",
     "available": True,
-    "command": "hep-upload <agent-folder> --visibility private-link",
+    "command": "hephaestus upload <agent-folder> --visibility private-link",
     "effect": "owners only: upload the package again so the stored copy is complete",
 }
 _REPORT = {

@@ -15,7 +15,7 @@ import sys
 import tempfile
 from contextlib import contextmanager
 
-SKILLS = ('agentlas', 'hephaestus-network', 'hephaestus-cloud', 'hephaestus-upload', 'hephaestus-build')
+SKILLS = ('agentlas-build', 'agentlas-cloud', 'agentlas-network')
 OWNER = 'agentlas.os-host-plugin.v1'
 PROMPT_MODULE = {'id':'host.standalone.skill-generation','revision':1,'stability':'versioned-content','changeTriggers':['release','runtime'],'order':0}
 class Conflict(Exception): pass
@@ -75,7 +75,6 @@ def _payloads(root,host,kind):
     if kind=='core':
         for name in SKILLS:
             source=root/'skills'/name/'SKILL.md'
-            if name=='hephaestus-build': source=root/'host_adapters/codex/plugins/agentlas-core-engine-meta-agent/skills'/name/'SKILL.md'
             content=_read(source).decode()
             quoted_root=root.as_posix().replace('\\','\\\\').replace('$','\\$').replace('`','\\`').replace(chr(34),'\\'+chr(34))
             for spelling in ('$HOME/.agentlas/runtime/current','${HOME}/.agentlas/runtime/current','~/.agentlas/runtime/current'):
@@ -89,11 +88,9 @@ def _payloads(root,host,kind):
             content=re.sub(r'(?<![\w/])\./bin/hephaestus',lambda _:shlex.quote(str(root/'bin/hephaestus')),content)
             for variable in ('CODEX_PLUGIN_ROOT','CLAUDE_PLUGIN_ROOT','PLUGIN_ROOT'):
                 content=content.replace('${'+variable+':-}',quoted_root+'/host_adapters/codex/plugins/agentlas-core-engine-meta-agent')
-            content=content.replace('     "."','     "'+quoted_root+'"')
+            content=content.replace('     "."','     "'+quoted_root+'"').replace(' "."; do',' "'+quoted_root+'"; do')
             if re.search(r'(?:runtime/current|plugins/cache|\$\{(?:CODEX_|CLAUDE_)?PLUGIN_ROOT)',content):raise Conflict('unpinned_skill_reference')
             outputs[f'skills/{name}/SKILL.md']=content.encode()
-        from .host_command_catalog import command_payloads
-        outputs.update(command_payloads(root,host,_read))
         outputs['.mcp.json']=_json({'mcpServers':{'hephaestus-network':{'command':sys.executable,'args':args+['mcp','serve']}}})
     else:
         # Hook commands are shell strings in both native hosts; quote for the
@@ -195,7 +192,8 @@ def prepare_generation(root,home,host,*,plugin_kind='core'):
             os.replace(tmp,target)
         finally:
             if os.path.exists(tmp):os.unlink(tmp)
-    return {'marketplace':market,'generation':generation,'name':name,'version':version,'runtime':str(root)}
+        removed=_drop_dead_generations(market,generation)
+    return {'marketplace':market,'generation':generation,'name':name,'version':version,'runtime':str(root),'removed':removed}
 
 def status(root,home,host,*,plugin_kind='core',_include_session=True):
     """Observe our own prepared files without starting or changing a host.
@@ -327,8 +325,77 @@ def install(root,home,host,*,plugin_kind='core'):
         return {'host':host,'status':'conflict' if isinstance(exc,Conflict) else 'error','reason':str(exc) if isinstance(exc,Conflict) else type(exc).__name__}
 
 
-def main():
+def _catalog_generation(market):
+    """The generation this market's catalog names and the runtime it pins, or (None, None)."""
+    for target in (market/'.claude-plugin/marketplace.json',market/'.agents/plugins/marketplace.json'):
+        if target.is_file() and not target.is_symlink():
+            source=json.loads(target.read_bytes())['plugins'][0]['source']
+            source=source['path'] if isinstance(source,dict) else source
+            if not re.fullmatch(r'\./generations/[0-9a-f]{64}/plugin',source):break
+            generation=market/source.removeprefix('./').removesuffix('/plugin')
+            return generation,_verify_generation(generation).get('runtime')
+    return None,None
+
+
+def _drop_dead_generations(market,keep):
+    """Remove this owner's generations whose pinned runtime no longer exists; they can only fail."""
+    removed=[]
+    for generation in sorted((market/'generations').iterdir()) if (market/'generations').is_dir() else ():
+        if generation==keep or generation.is_symlink() or not re.fullmatch(r'[0-9a-f]{64}',generation.name):continue
+        try:record=_verify_generation(generation)
+        except (Conflict,OSError,ValueError):continue
+        if not Path(record['runtime']).is_dir():
+            shutil.rmtree(generation);removed.append(generation.name[:12])
+    return removed
+
+
+def _repoint_codex_alias(home,market,target):
+    """Move ~/.codex/skills/agentlas-os-core onto ``target`` only while it is our own link into ``market``.
+
+    The old target may already be gone (its runtime was pruned), so ownership is read from the link
+    itself, not from the generation it names. A link anyone else made, or a junction, is left alone."""
+    alias=Path(os.environ.get('CODEX_HOME',str(home/'.codex'))).expanduser()/'skills/agentlas-os-core'
+    if not alias.is_symlink():return False
+    previous=Path(os.readlink(alias))
+    if (previous.name!='skills' or previous.parent.name!='plugin' or previous.parent.parent.parent!=market/'generations'
+            or not re.fullmatch(r'[0-9a-f]{64}',previous.parent.parent.name) or previous==target):
+        return False
+    staged=alias.with_name(f'.agentlas-os-core.{os.getpid()}.tmp')
+    os.symlink(str(target),staged,target_is_directory=True)
+    os.replace(staged,alias)
+    return True
+
+
+def refresh(root,home):
+    """After an update: point every market this module already prepared at ``root``.
+
+    Markets that were never prepared stay absent. The Codex skill alias moves only when it
+    already points at one of our generations, and a generation is removed only when the
+    runtime it pins is gone (a running session keeps its runtime alive until pruning)."""
+    rows=[]
+    for kind in ('core','memory','one'):
+        for host in ('claude','codex'):
+            market=home/'.agentlas/os-host-plugins'/kind/host
+            if not market.is_dir() or market.is_symlink():continue
+            try:
+                keep,pinned=_catalog_generation(market)
+                if pinned==str(Path(root).resolve()):
+                    rows.append({'host':host,'kind':kind,'status':'current','removed':_drop_dead_generations(market,keep)})
+                    continue
+                info=prepare_generation(root,home,host,plugin_kind=kind)
+                if host=='codex' and kind=='core':_repoint_codex_alias(home,market,info['generation']/'plugin'/'skills')
+                rows.append({'host':host,'kind':kind,'status':'refreshed','removed':info['removed']})
+            except (Conflict,OSError,ValueError,KeyError,TypeError,IndexError) as exc:
+                rows.append({'host':host,'kind':kind,'status':'skipped','reason':str(exc) if isinstance(exc,Conflict) else type(exc).__name__})
+    return {'status':'pass' if all(row['status']!='skipped' for row in rows) else 'partial','hosts':rows}
+
+
+def main(argv=None):
+    argv=sys.argv[1:] if argv is None else argv
     home=Path.home();root=Path(__file__).resolve().parent.parent
+    if argv==['refresh']:
+        result=refresh(root,home.resolve())
+        print(json.dumps(result));return 0 if result['status']=='pass' else 1
     rows=[install(root,home,host) for host in ('claude','codex') if shutil.which(host)]
     print(json.dumps({'status':'partial','hosts':rows,'otherHosts':'not_implemented'}))
     return 1

@@ -28,8 +28,8 @@
     "portable": "AGENTS.md",
     "agent": ".agents/agentlas-core-engine-meta-agent/agent.md",
     "codex": "codex/marketplace.json",
-    "claude": ".claude/commands/meta-agent.md",
-    "antigravity": "antigravity/workflows/hep-build.md",
+    "claude": ".claude/commands/agentlas-build.md",
+    "antigravity": "antigravity/workflows/agentlas-build.md",
     "globalCommands": ".agentlas/global-commands.json"
   },
   "contracts": {

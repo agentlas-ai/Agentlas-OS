@@ -102,29 +102,9 @@ for launcher in bin/hephaestus bin/ontology bin/career-graph bin/agentlas-memory
     || fail "$launcher does not convert the runtime root for a native interpreter"
 done
 
-# 3. Every host MCP registration renders from the one launch vector — counted by
-#    CALL SITE, not by how many times the helper's name appears in the file. The
-#    previous `grep -c >= 8` was satisfied by a comment mentioning the name while
-#    a real registration hand-rolled its own JSON.
-render_sites="$(grep -cE '^[^#]*runtime_mcp_launch_render (json|toml|yaml)' "$installer" || true)"
-[[ "$render_sites" -ge 6 ]] \
-  || fail "only $render_sites host registration(s) render from runtime_mcp_launch_render; expected >= 6 (codex, claude/cursor/opencode via antigravity, goose, copilot)"
-# Any MCP registration must take its command from the rendered entry. Catch the
-# bare runner path reaching a config writer under ANY variable name.
-bare_runner="$(grep -nE '^[^#]*(AGENTLAS_LOCAL_MCP|[A-Za-z_]+)="\$HOME/\.agentlas/runtime/current/bin/hephaestus"' "$installer" || true)"
-if [[ -n "$bare_runner" ]]; then
-  echo "$bare_runner" >&2
-  fail "a bare runner path is assigned above; pass the rendered launch entry instead"
-fi
-grep -q "^register_claude_mcp()" "$installer" \
-  || fail "$installer is missing register_claude_mcp (Windows user-scope MCP)"
-grep -q "register_claude_mcp || warn" "$installer" \
-  || fail "register_claude_mcp is defined but never called from install_claude"
-
 # 4. Windows command shims exist for every shell command, not just hephaestus.
 grep -q "^write_windows_command_shims()" "$installer"   || fail "$installer is missing write_windows_command_shims"
 grep -q "write_windows_command_shims" "$installer"   || fail "write_windows_command_shims is never called for the runtime bin"
-grep -q "agentlas-one$" <(grep -A2 "local -a shell_commands=(" "$installer")   || fail "agentlas-one is missing from shell_commands; it would never reach PATH"
 
 # 5. Hook commands must not embed the raw plugin root as a path, and must stay
 #    POSIX. Asserted on the DECODED command strings: reasoning about backslashes
@@ -186,7 +166,6 @@ import json
 
 problems = []
 installer = Path("scripts/install-all-runtimes.sh").read_text(encoding="utf-8")
-updater = Path("agentlas_cloud/update.py").read_text(encoding="utf-8")
 contract = (json.loads(Path("contracts/runtime-registry.json").read_text(encoding="utf-8"))
             .get("hostAdapters") or {})
 bundle_dir = contract.get("bundleDir") or ""
@@ -208,31 +187,10 @@ if restated is not None and restated.group("body").strip():
 if "contracts/runtime-registry.json" not in installer:
     problems.append("scripts/install-all-runtimes.sh does not read the host-adapter contract")
 
-def python_set(text):
-    match = re.search(r"HOST_ADAPTER_DIRS = \(\n(.*?)\n\)", text, re.S)
-    if not match:
-        return set()
-    return set(re.findall(r'"([^"]+)"', match.group(1)))
-
-updater_set = python_set(updater)
-if not updater_set:
-    problems.append("agentlas_cloud/update.py no longer declares its HOST_ADAPTER_DIRS fallback")
-elif declared and updater_set != declared:
-    problems.append(
-        "the updater fallback disagrees with contracts/runtime-registry.json; "
-        f"fallback-only={sorted(updater_set - declared)} contract-only={sorted(declared - updater_set)}"
-    )
-
 for problem in problems:
     print(f"verify-windows-wiring: {problem}", file=sys.stderr)
 raise SystemExit(1 if problems else 0)
 PY
-
-# 6. Host registries must not be pinned to one release directory.
-grep -q "_stable_adapter_source" agentlas_cloud/host_update.py \
-  || fail "agentlas_cloud/host_update.py does not stabilise the adapter source path"
-grep -q "def _source_bound" agentlas_cloud/host_update.py \
-  || fail "agentlas_cloud/host_update.py is missing the dual-form source_bound check"
 
 if [[ "$failures" -gt 0 ]]; then
   echo "verify-windows-wiring: $failures failure(s)." >&2

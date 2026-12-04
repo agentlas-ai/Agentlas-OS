@@ -58,7 +58,7 @@ def invoke_hub_agent(
             },
         )
 
-    # (Agentlas 2.0, behind the 2.0 switch): an agent is used only after it is registered on this computer. This is the one funnel of
+    # Behind the 2.0 switch: an agent is used only after it is registered on this computer. This is the one funnel of
     # hephaestus_hub_invoke, hephaestus_call / `hephaestus call` / /hep-call, route --auto-run and the Stormbreaker runner.
     from ..agent_usability import agent_usability, refusal_fields
 

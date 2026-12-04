@@ -5,7 +5,6 @@ cannot disagree. The desktop reads the same rule in ``electron/agents/home.ts``:
 
   ``AGENTLAS_AGENT_HOME`` -> ``<agentlas home>/agents-root.json`` -> ``<agentlas home>/agents``
 
-The shared table ``contracts/test-vectors/agent-home-root-vectors.json`` pins the answers; both sides' tests read it.
 Only absolute paths count (no ``~``, no relative paths), so no input can make this module raise.
 
 Everything here only READS. Nothing creates a folder, and a root that the owner configured but that is not
@@ -200,7 +199,7 @@ def owner_agent_id(folder: Path) -> str | None:
 def find_agent_folder(agent_id: str, root: str | Path | None = None) -> Path | None:
     """The existing folder under the agents root that the desktop marked as this agent's, or None. Read-only.
 
-    Kept without a caller yet on purpose: (the agent memory store) must find an agent's folder from the
+    Kept without a caller yet on purpose: the agent memory store must find an agent's folder from the
     `owner.json` the desktop wrote, never from a name `safe_store_key` computes, and this is that lookup.
     """
     if not isinstance(agent_id, str) or not agent_id:

@@ -23,7 +23,7 @@ from .contracts import (
 # Keep it at the released value. An older engine compares with `!=` too, so a
 # newer value makes the old and new engines on one machine (Claude plugin caches
 # keep several engine copies) recompile each other's profiles on every call and
-# flip routingEligible back and forth (§2-2). A change in the local
+# flip routingEligible back and forth. A change in the local
 # registration rules moves local_registry.LOCAL_RULES_VERSION instead, which
 # only the newer engine reads.
 COMPILER_VERSION = "awo-compiler:1.2.0"

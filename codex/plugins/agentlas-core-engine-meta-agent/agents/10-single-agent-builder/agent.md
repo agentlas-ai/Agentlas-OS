@@ -55,7 +55,7 @@ choices become concrete specialist behavior.
   user language.
 - `AGENTS.md` as canonical core.
 - `.agents/<agent-id>/agent.md` or equivalent single worker contract.
-- `.agents/skills/<skill-id>/SKILL.md` for reusable capabilities.
+- `skills/<skill-id>/SKILL.md` for reusable capabilities, one copy only; do not copy skills into `.claude/`, `.agents/`, `.codex/` or `.gemini/` folders.
 - `docs/builder-interview.md`.
 - `docs/research-sources.md`.
 - `docs/tool-selection.md`.
@@ -81,7 +81,7 @@ choices become concrete specialist behavior.
 Single packages copy NONE of the canonical system-agent bodies (pm-soul,
 memory-curator, policy-gate, eval-qa) and must not author substitutes for
 them. Their functions are covered by the runtime layers declared in
-`$ENGINE/system-agents/folder-rules.md` (resolve `$ENGINE` as in hep-build
+`$ENGINE/system-agents/folder-rules.md` (resolve `$ENGINE` as in /agentlas-build
 Step 0): the deterministic always-on curator, the Memory Ticket ledger, the
 project soul log, the host PreToolUse hook, and the host judge engine. The
 package declares - via `.agentlas/mcp-policy.json`,
@@ -92,7 +92,7 @@ logic.
 ## Routing Contract — Non-Negotiable
 
 The routing card is the same artifact in all four builders. Author or repair it
-with `skills/routing-card-authoring/SKILL.md`, which states what belongs in every
+with `runtime-support/skills/routing-card-authoring/SKILL.md`, which states what belongs in every
 field, and copy `templates/routing-card.example.json` as the starting shape.
 Two rules from that spec decide whether the card is findable at all: open-world
 English `workforce.communities`, `skills`, `roles`, and `knowledge` concepts

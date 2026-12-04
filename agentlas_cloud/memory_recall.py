@@ -73,7 +73,7 @@ def _index_path(store: Path) -> Path:
 
 READ_BUSY_SECONDS = 0.5
 """How long a read-only open waits for a writer's lock. The hook sets it to 0.1 for the recall after its first read (the previous turn's summary) already
-waited this long and found the store busy: one wait per hook, not two."""
+waited this long and found the store busy: one wait per hook, not two (audit EV1 3a)."""
 
 
 def _read_only(path: Path) -> sqlite3.Connection:
@@ -215,7 +215,7 @@ def _open_index(path: "Path | str") -> sqlite3.Connection:
         "CREATE VIRTUAL TABLE IF NOT EXISTS items_fts USING fts5(id UNINDEXED, text, text_native,"
         " tokenize='unicode61 remove_diacritics 2');")
     if not _has_columns(db, "items", "origin_class", "certainty"):
-        # An index from before the two tie labels are added in place. The labels are not part of the content hash (a label change must not
+        # An index from before K4c: the two tie labels are added in place. The labels are not part of the content hash (a label change must not
         # embed a line again); the sync below fills them once and keeps them equal to the store's.
         db.execute("ALTER TABLE items ADD COLUMN origin_class TEXT")
         db.execute("ALTER TABLE items ADD COLUMN certainty TEXT")
@@ -259,7 +259,7 @@ def _repair_empty_vectors(index_db: sqlite3.Connection, adapter: Any, started: f
 
 
 def _index_priority(row: dict[str, Any]) -> int:
-    """Which lines the index takes first when it cannot take all of them in one call (; before it the NEWEST went first, so on a 6,000-line store
+    """Which lines the index takes first when it cannot take all of them in one call (audit EV1 3b; before it the NEWEST went first, so on a 6,000-line store
     the oldest rule was searched on the 10th call): 0 = Personal lines and lines the person said, 1 = the rule kinds, 2 = other lines, 3 = turn records.
     Only structured columns are read (scope, origin, kind), never the words. Inside a class the newest is first."""
     if row["type"] != "memory":
@@ -425,7 +425,7 @@ def _allowed(item: dict[str, Any], *, scope: str, project: tuple[str | None, str
     """The one reader rule of a store line, for the turn-start hook and for the ``memory.*`` tools alike.
 
     A project-bound line is read when the folder is its project: the path hash is the folder's, or (no path on the line) the line's
-    project id is the host's ``AGENTLAS_MEMORY_PROJECT_REF``; a line that names an id must name this one (before the tools looked at
+    project id is the host's ``AGENTLAS_MEMORY_PROJECT_REF``; a line that names an id must name this one (before K4c the tools looked at
     the path only and the hook at both: one reader now). An agent line bound to a project follows the same two checks."""
     path, path_hash = project
     item_hash = item.get("project_path_hash")
@@ -599,7 +599,7 @@ def _rank(query: str, items: list[dict[str, Any]], hits: dict[str, int]) -> list
 
 # --- the one recall contract -------------------------------
 # The turn-start hook and the memory.search tool rank, break ties and print a line through the functions below, which hand the work to
-# memory_recall_v2 (', ruleset ``recall``: the weighted sum ``lexical + 0.05 x (vector - floor)`` + 0.002 x prior, floor 0.15 / 0.12 for
+# memory_recall_v2 (ruleset ``recall``: the weighted sum ``lexical + 0.05 x (vector - floor)`` + 0.002 x prior, floor 0.15 / 0.12 for
 # a Korean/Chinese/Japanese query, a vector counts from 72% of the best one; ties on tier, newer, id). ``_rank`` above (BM25 position + vector)
 # stays only for memory.crosscheck, which finds related statements and recalls nothing.
 
@@ -804,14 +804,14 @@ class _Session:
                 raise
             self.coverage.update(storeLocked=True, partial=True)
             # The store is busy (a writer's EXCLUSIVE commit): the first wait of 0.5 s was spent; every later read of this call fails at once instead of
-            # waiting 0.5 s again (five waits in a row made the hook take 3.9 s under a lock the old hook gave up on in 1.0 s).
+            # waiting 0.5 s again (audit EV1 3a: five waits in a row made the hook take 3.9 s under a lock the old hook gave up on in 1.0 s).
             self.store.execute("PRAGMA busy_timeout=0")
         adapter = _adapter()
         self.coverage["adapter"] = "local_model" if getattr(adapter, "status", "") == "available" else "degraded_hash"
         self.items = _cached_items(self.index_path, self.index) if on_disk else _read_items(self.index)
         self.parts: list[_Part] = [_Part("personal", self.store, self.index, self.items, shared_index=not on_disk)]
         self._part_of: dict[str, _Part] = {}
-        # Lines the index has not taken yet are still read, by their words (no vector): a partly built index leaves no line blind.
+        # Lines the index has not taken yet are still read, by their words (no vector): a partly built index leaves no line blind (audit EV1 3b).
         self.pending: list[dict[str, Any]] = [{**row, "vector": None, "norm": None} for row in pending_rows]
         from . import memory_stores
         if memory_stores.reads_union(self.store):
@@ -841,13 +841,13 @@ class _Session:
                 items = [item for item in items if not (item.get("type") == "episode" and is_one_memory_actor(item.get("agent_id")))]
         if self.hub_actor:
             # A borrowed Hub agent reads no agent memory; project and personal knowledge stay. It reads no turn summary either:
-            # a summary is the owner's own conversation (E1; the guest rule of principle P10), switch or not.
+            # a summary is the owner's own conversation, switch or not.
             items = [item for item in items
                           if item.get("type") != "episode" and item.get("scope") != "agent_repo" and not str(item.get("agent_id") or "").startswith("hub:")]
-        # Agentlas 2.0: each agent reads its own lines only, as the turn-start hook does. The subject is the
+        # Agentlas 2.0 K1 job A (K0 X4): each agent reads its own lines only, as the turn-start hook does. The subject is the
         # one the hook would have (``host_actor_id``: the environment's actor, else the host window's own ``host:*``); the ids it may read are
         # the hook's own function. A line of the own agent store is the agent's by where it lives; any other ``agent_repo`` line must carry
-        # one of those ids. Turn summaries (episodes) are not touched: fixed who reads them (tests/test_memory_repair54.py), and the hook does not recall them.
+        # one of those ids. Turn summaries (episodes) are not touched: the hook does not recall them.
         from .memory_runtime import host_actor_id, readable_agent_ids
         readable = set(readable_agent_ids(host_actor_id(self.host)))
 
@@ -879,7 +879,6 @@ class _Session:
         if scope == "owner_all":
             more, _ = stores.recent_stores(self.owner, refs, limit=10 ** 9)
             # No agent's store but the reader's own is opened (it is already among ``refs``): "every project" is not "every agent"
-            # (Agentlas 2.0; for a borrowed Hub agent,/ for the rest).
             more = [ref for ref in more if ref.kind != "agent"]
             refs = [*refs, *more]
             wide = set(more)
@@ -1162,8 +1161,8 @@ def get(arguments: dict[str, Any], *, host: str | None = None) -> dict[str, Any]
 
 
 # The bytes of memory lines a capsule carries. ONE source: the ruleset's ``recall.budget.maxBytes`` (``memory_recall_v2.MAX_BYTES``, pinned to the
-# file by tests/test_memory_recall_v2_contract.py), 2,400 bytes of "- [kind] text" with the Personal always-lines taken out of it.
-# Before audit this file had its own 1,200 (the old one-layer share): a Korean line over 420 characters was saved "ok" and never shown.
+# file by tests/test_memory_recall_v2_contract.py), 2,400 bytes of "- [kind] text" with the Personal always-lines taken out of it (design P 2.4).
+# Before audit EV1 this file had its own 1,200 (the old one-layer share): a Korean line over 420 characters was saved "ok" and never shown.
 # A line is at most TEXT_LIMIT (600) characters = 1,800 bytes of Hangul/Kana/Han (3 bytes each in UTF-8) + "- [procedure] " + newline = 1,816:
 HOOK_LINE_FLOOR_BYTES = TEXT_LIMIT * 3 + 16
 # so the room left for the ranked lines is never below that: one line of the longest size always fits, even next to 800 bytes of Personal lines
@@ -1175,14 +1174,14 @@ HOOK_ID_ALLOWANCE = 48
 """Characters a printed line adds to the contract's cost ("[id · kind]" for "- [kind]"): ids are 36-character uuids or shorter. The capsule layer budget
 counts it per line (12 lines); a line whose id is longer is named in the "too long to show" line instead of dropped silently."""
 HOOK_SYNC_SECONDS = 1.0
-"""How long a turn-start hook spends bringing the side index level (measured: about 750 lines a second with the 128M int8 model on the
-benchmark machine). Lines not yet indexed are NOT left out: they are read by their words (``pending`` rows), newest-first is replaced by
+"""How long a turn-start hook spends bringing the side index level (measured 2026-11-13: about 750 lines a second with the 128M int8 model on the
+benchmark machine). Lines not yet indexed are NOT left out: they are read by their words (``pending`` rows, audit EV1 3b), newest-first is replaced by
 "the lines the person said and the rule kinds first"."""
 HOOK_MEMORY_LAYER_BYTES = max(2400, HOOK_PERSONAL_BYTES + HOOK_LINE_FLOOR_BYTES) + 12 * HOOK_ID_ALLOWANCE
 """The capsule's one layer for memory lines, in printed characters (<= bytes): the larger of the contract's 2,400 and 800 + 1,816 (= 2,616), plus
 12 x 48 for the ids = 3,192. memory_hook.LAYER_BUDGETS["one"] is this value (the One-drawer lines take what is left of it)."""
 HOOK_OTHER_LINES_MIN = 4
-"""The Personal lines a hook always carries (at most 8) take lines from the cap, but never leave the other lines fewer than this (flaw 8)."""
+"""The Personal lines a hook always carries (at most 8) take lines from the cap, but never leave the other lines fewer than this."""
 HOOK_RECENT_LINES = 3
 HOOK_SKIPPED_NAMED = 3
 """At most this many ids of too-long lines the capsule names (about 150 characters): enough for the model to read the best ones with memory.get."""
@@ -1260,7 +1259,7 @@ def hook_recall(*, host: str | None, project_dir: str | None, user_text: str | N
 
 
 def record(arguments: dict[str, Any], *, host: str | None = None) -> dict[str, Any]:
-    """The engine's memory write tool (Agentlas 2.0): the model's tickets are received by the one ticket receiver and
+    """The engine's memory write tool: the model's tickets are received by the one ticket receiver and
     written by ``memory_ticket_write`` (add, rewrite, condense, remove through the functions that already exist). No model is called, nothing is queued,
     no worker is started. The answer is one entry per ticket; the model may say it saved something only after an ``ok`` answer.
 
@@ -1283,7 +1282,7 @@ def record(arguments: dict[str, Any], *, host: str | None = None) -> dict[str, A
     project_path, _ = _project(arguments.get("projectDir"))
     in_project = False
     if project_path:
-        # The same function as the hook: the nearest enclosing project root, and whether one was found ((e)), so
+        # The same function as the hook: the nearest enclosing project root, and whether one was found, so
         # the same folder and the same actor end in the same store whichever door the turn came through.
         bound, found = hook_project_binding({"cwd": project_path})
         if bound:

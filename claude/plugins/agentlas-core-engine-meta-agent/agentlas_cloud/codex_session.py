@@ -86,7 +86,7 @@ def _configuration_roots(home, skill_targets=None):
     return list(dict.fromkeys(roots))
 
 
-RESERVED_SKILLS = {'hep-search','hep-call','hep-goal','agentlas-search','agentlas-call','agentlas-goal','session-agent-builder'}
+RESERVED_SKILLS = {'session-agent-builder'}
 
 
 def _check_name_collisions(home, alias, names, target):

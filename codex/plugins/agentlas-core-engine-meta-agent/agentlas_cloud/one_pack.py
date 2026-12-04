@@ -1,4 +1,4 @@
-"""Packing the personal agent's memory, merging it into another computer's store, and deleting the old copy (Agentlas 2.0, O-M2).
+"""Packing the personal agent's memory, merging it into another computer's store, and deleting the old copy (O-M2).
 
 Personal memory is the live ``user_identity`` rows (``memory_scopes.personal_set``). A move of the personal agent to another computer is four acts, and this
 module is the only implementation of the memory part of them. Nothing here runs by itself: the desktop (``electron/one/bundle.ts``) calls the command line,
@@ -9,7 +9,7 @@ one act at a time, and every act answers with one JSON line (the last line of st
             checkpoints, project links and origin links are not in it. The embeddings are left out when ``--budget-bytes`` is exceeded or ``--no-embeddings``
             is given (the receiver builds them again); a bundle is never refused for its size: a store that does not fit ``--limit-bytes`` is packed newest first up to it and the rest stay on the sender (``partial``).
 ``check``   tells whether a bundle file is one this module can import (a code, nothing is read into the store). Given the engine copies the import will be given (``--engine``) it also says, before the commit, what the
-            import would refuse before writing a line (``enginesConfirmed``, ``engines``, ``wouldRefuse``;), from the same functions the import uses.
+            import would refuse before writing a line (``enginesConfirmed``, ``engines``, ``wouldRefuse``), from the same functions the import uses.
 ``ready`` the same questions without a bundle, asked by the receiving computer before a move starts: engine copies (which host, which number), owner, store, original-wording table. Reads only.
 ``import``  merges a bundle into the receiving root. NOT ``memory_split.copy_rows`` (that one overwrites, keeps the sender's owner name and never looks at stamps).
             In order, each step safe to run again: 1. the bundle's stamps are merged into the receiver's ledger; 2. the receiver's live Personal rows that the
@@ -28,7 +28,7 @@ normal Personal write (length, accepted kind, secret shape, host path) and its e
 The stamps' owner key is the Personal key, ``sha256("agentlas-memory-owner-v1\\0user_identity\\0shared")``: it does not depend on the device, the account or the
 owner namespace, so a stamp made on one computer holds on another (pinned by a test). Stamps of agents and projects are never packed.
 
- (the sender of a bundle can be a compromised computer, so a bundle is hostile input): the file is opened by ``_open_bundle`` (read-only, ``trusted_schema`` off, ``cell_size_check`` on, ``DEFENSIVE`` and
+Audit 59 (the sender of a bundle can be a compromised computer, so a bundle is hostile input): the file is opened by ``_open_bundle`` (read-only, ``trusted_schema`` off, ``cell_size_check`` on, ``DEFENSIVE`` and
 views/triggers off where the Python has ``setconfig``; a bundle with a view or virtual table in place of a table this module reads, any virtual table or generated column anywhere, or more than ``BUNDLE_MAX_TABLES`` tables is
 ``invalid`` before any row is read or ``quick_check`` runs). Only ``id, kind, content, created_at`` (and the embedding columns, when they look like one) are taken from a line, read by name and with the text asked for by length
 first; the id must fit ``memory_recall.ENTRY_ID_RE``, the date must be an ISO date not later than now, the original wording gets ``memory_runtime._safe_summary``, and a bundle with
@@ -113,7 +113,7 @@ def kind_tier(kind: Any) -> int:
 
 
 def tier_order_sql() -> str:
-    """The SQL expression of ``kind_tier`` for an ORDER BY: the order a bundle is packed in (``_walk_personal``) and, the same, the order a receiver places the lines of a bundle in (``import_rows``, ``check``'s ``wouldStoreFull``; E-2),
+    """The SQL expression of ``kind_tier`` for an ORDER BY: the order a bundle is packed in (``_walk_personal``) and, the same, the order a receiver places the lines of a bundle in (``import_rows``, ``check``'s ``wouldStoreFull``),
     so the lines that find no room under the receiver's ceiling are the last of the bundle's order and the same ones the sender would have left."""
     return "CASE kind " + " ".join(f"WHEN '{k}' THEN {n}" for n, (_name, kinds) in enumerate(KIND_TIERS) for k in kinds) + f" ELSE {len(KIND_TIERS) - 1} END"
 
@@ -338,7 +338,7 @@ class _Admission:
         from .memory_runtime import _safe_summary
         if self.strict:
             try:
-                _safe_summary(content)                  # the body gets what a normal write gives it (#10): a role prefix at a line start, a secret shape the ruleset's regex does not name, a host path
+                _safe_summary(content)                  # the body gets what a normal write gives it: a role prefix at a line start, a secret shape the ruleset's regex does not name, a host path
             except ValueError:
                 return "body_unsafe"
         if native is not None:
@@ -433,7 +433,7 @@ def _walk_personal(src: sqlite3.Connection, rules: dict[str, Any] | None, admiss
 
 def export(owner: str, out_path: str | os.PathLike[str], *, with_embeddings: bool = True, budget_bytes: int | None = None, no_stamps: bool = False, limit_bytes: int | None = None) -> dict[str, Any]:
     """Write the Personal bundle (a SQLite file) to ``out_path``. Reads the sender's root store read-only; replaces ``out_path`` if it exists.
-    ``no_stamps``: the bundle carries no forget stamp (the old-record road: a stamp must not blank a line of the computer that takes the record over; B1).
+    ``no_stamps``: the bundle carries no forget stamp (the old-record road: a stamp must not blank a line of the computer that takes the record over).
     ``limit_bytes`` (default ``BUNDLE_MAX_BYTES``; the desktop gives the bytes the memory file may take): the file is never larger than this by the estimate of ``measure`` (the same ``_Sizer``, so the two agree). The newest lines are packed up to it
     and the rest stay on the sender (``notPackedBy.over_size_limit``, ``partial``); the lines that were packed are the ones ``ids_out`` lists, so a later ``purge`` of the list deletes nothing that was left."""
     from .memory_runtime import memory_path
@@ -550,7 +550,7 @@ def export(owner: str, out_path: str | os.PathLike[str], *, with_embeddings: boo
 PAGE_BYTES = 4096
 """The page size of a bundle file (SQLite's default for a file made here)."""
 INDEX_FILL = 0.95
-"""How full the pages of a table's id index are in the bundle file: ``VACUUM`` (the last thing ``export`` does to the file) rebuilds the indexes in order, so they are nearly full (measured against real exports: evidence)."""
+"""How full the pages of a table's id index are in the bundle file: ``VACUUM`` (the last thing ``export`` does to the file) rebuilds the indexes in order, so they are nearly full (measured against real exports: audit 61 evidence)."""
 MEASURE_SAFETY = 1.05
 """``measure`` never answers less than ``export`` writes: the model of the pages is checked against real exports (``tests/test_one_pack_audit61.py``) and this is the margin over the worst of them."""
 _ENTRY_BLANKED = {"project_id": 0, "project_path": 0, "chat_id": 0, "evidence_json": 2, "context_json": 2}
@@ -779,7 +779,7 @@ def measure(owner: str, *, no_stamps: bool = False, with_embeddings: bool = True
 
 def out_room(out: str | os.PathLike[str], estimated: int) -> dict[str, Any]:
     """What the sender's ``export --out`` could not do for want of room, asked without writing (reads only; no folder is made): ``outWritable`` (the nearest folder that exists can be written in) and ``outFreeBytes``;
-    ``outRoom`` is true when the folder has the room the export needs (the file, its ``.part`` while it is being made and the pages a ``VACUUM`` rewrites: three times the estimate) (home-D5)."""
+    ``outRoom`` is true when the folder has the room the export needs (the file, its ``.part`` while it is being made and the pages a ``VACUUM`` rewrites: three times the estimate)."""
     target = long_path.extended(Path(out), 24)
     folder = _nearest_dir(target.parent if not target.is_dir() else target)
     try:
@@ -812,7 +812,7 @@ def check(bundle: str | os.PathLike[str], *, receiver: str | None = None, no_sta
     read-only and answers ``wouldBlank``: how many live Personal lines of the receiver the bundle's stamps match, the number an import blanks (and refuses above ``BLANK_LIMIT`` without a confirmation).
     ``no_stamps``: the import will not take the bundle's stamps (the old-record road), so ``wouldBlank`` is 0. Any shape of file answers a code, never an exception that is not a sqlite error.
     ``engines`` (None: not asked; the import calls ``check`` itself without it): the extra engine copies ``import`` is given (``--engine``). When it is given (a list, possibly empty) an ``ok`` answer also says what ``import`` would refuse
-    before it writes anything, from the same reads and in the same order (the receiver's home mirror, then the engine copies; home-D4): ``enginesConfirmed`` and, when false, ``enginesNotConfirmed`` and ``engines``
+    before it writes anything, from the same reads and in the same order (the receiver's home mirror, then the engine copies): ``enginesConfirmed`` and, when false, ``enginesNotConfirmed`` and ``engines``
     (``engine_fields``); ``homeState`` when the receiver's mirror denies a write; ``wouldRefuse`` (the reason ``import`` would answer: ``home_state_denied`` | ``engines_not_confirmed``; absent when neither would refuse);
     ``blankNeedsConfirm`` when ``wouldBlank`` is over the limit (an import without ``confirm_blank`` of exactly that number refuses).
     ``limit_bytes``: the largest file this call opens, as the caller declares it (the number the sender packed under; cut to ``LIMIT_100MIB``); without it ``BUNDLE_MAX_BYTES``."""
@@ -823,7 +823,7 @@ def check(bundle: str | os.PathLike[str], *, receiver: str | None = None, no_sta
     try:
         size = path.stat().st_size
         if size > limit:
-            # E-3: the answer says what this call can take, so the sender can pack again under it (partial) instead of packing the same size again; ``maxLimitBytes`` is the most a caller may declare.
+            # Audit 63 E-3: the answer says what this call can take, so the sender can pack again under it (partial) instead of packing the same size again; ``maxLimitBytes`` is the most a caller may declare.
             return {"schema": SCHEMA, "state": "invalid", "reason": "too_large", "limitBytes": limit, "maxLimitBytes": LIMIT_100MIB, "bundleBytes": size}      # looked at before the file is opened
     except OSError:
         return {"schema": SCHEMA, "state": "invalid", "reason": "missing"}
@@ -969,7 +969,7 @@ def _check_open(db: sqlite3.Connection, receiver: str | None, no_stamps: bool) -
                     if not no_stamps:
                         answer["wouldBlank"] = len(_hit_rows(rdb, _bundle_stamps(db), rules)) if has_entries else 0
                     answer["wouldStoreFull"] = _would_store_full(rdb, db, rules, admission, has_native, every=no_stamps) if has_entries else 0
-                    # The import makes the receiver's original-wording table when the bundle carries original wording and the receiver has none (N-2).
+                    # The import makes the receiver's original-wording table when the bundle carries original wording and the receiver has none.
                     answer["willCreateNativeTable"] = bool(wants_native and has_entries and _native_table(rdb) is None) or bool(wants_native and not has_entries)
                 finally:
                     rdb.close()
@@ -995,7 +995,7 @@ def _nearest_dir(path: Path) -> Path:
 
 
 def _store_lock_free(path: Path) -> bool:
-    """Whether a writer could take the store now: a write lock is asked for and let go at once (nothing is written, no page is touched). A reader is not told by a read: the import takes the write lock (O-2)."""
+    """Whether a writer could take the store now: a write lock is asked for and let go at once (nothing is written, no page is touched). A reader is not told by a read: the import takes the write lock."""
     try:
         conn = sqlite3.connect(path, timeout=0.2, isolation_level=None)
         try:
@@ -1011,14 +1011,14 @@ def _store_lock_free(path: Path) -> bool:
 
 
 def ready(receiver: str | None, *, engines: Iterable[str] = (), owner_reason: str | None = None, need_bytes: int | None = None) -> dict[str, Any]:
-    """Whether this computer can take an import, asked before a move starts and without a bundle (home-D4). Reads only: no file or database is written. It names every reason ``import`` can refuse or fail for
+    """Whether this computer can take an import, asked before a move starts and without a bundle. Reads only: no file or database is written. It names every reason ``import`` can refuse or fail for
     that does not depend on the bundle's lines, each in ``blockers`` (``reason``, ``retryable`` false: the same question answers the same until something outside this call changes, ``needs``: what must change, and
     ``hosts`` for the engine copies): ``owner_unbound`` (or the registry reason ``owner_binding`` raised, ``owner_reason``), ``engines_not_confirmed`` (``engine_fields`` says which host and which number), ``store_unreadable``,
     ``store_unwritable`` and ``native_table_blocked`` (something that is not the original-wording table stands in its name: ``import`` would refuse every line that has original wording). ``state`` is ``ready`` when there is none.
     ``mayChange`` lists what is true now but that the move itself changes before the import (``home_state_denied``: the receiver's mirror is written ``home`` at the commit); it never blocks. Also: ``ownerBound``,
     ``storeState`` (``absent`` | ``readable`` | ``busy`` | ``unreadable`` | ``unknown``), ``canOpenStore``, ``nativeTable`` (``present`` | ``absent`` | ``blocked`` | ``unknown``), ``canStoreNative``, ``willCreateNativeTable``
     (the table is absent, so an import that carries original wording makes it), ``homeState`` (when the mirror denies a write).
- O-2: a store a writer holds right now is ``store_busy`` (``retryable`` true: asked again it answers differently; ``storeState`` ``busy``), not ``ready``. ``need_bytes`` (the room the import needs, e.g. the bundle's size; None: not asked): the answer
+    Audit 63 O-2: a store a writer holds right now is ``store_busy`` (``retryable`` true: asked again it answers differently; ``storeState`` ``busy``), not ``ready``. ``need_bytes`` (the room the import needs, e.g. the bundle's size; None: not asked): the answer
     then has ``freeBytes`` (free on the disk the store lives on) and ``needBytes``, and ``disk_space_short`` (``needs`` ``disk_space``) when the first is less than the second. Without it nothing about the disk is looked at."""
     from .memory_runtime import memory_path
     rules = memory_classify.active()
@@ -1105,7 +1105,7 @@ def retry_hint(answer: dict[str, Any]) -> dict[str, Any]:
     if state == "not_ready":
         stuck = [b for b in (answer.get("blockers") or []) if not b.get("retryable")]
         if answer.get("blockers") and not stuck:
-            return {"retryable": True}      # only a lock a writer holds right now: the same question, asked again, answers differently (O-2)
+            return {"retryable": True}      # only a lock a writer holds right now: the same question, asked again, answers differently
         return {"retryable": False, "needs": (stuck or [{}])[0].get("needs", "unknown")}
     if state not in ("refused", "invalid", "deferred", "failed", "no_store", "ok") or (state == "ok" and "wouldRefuse" not in answer):
         return {}
@@ -1120,7 +1120,7 @@ def retry_hint(answer: dict[str, Any]) -> dict[str, Any]:
     elif state == "deferred":
         needs = "owner_repair"
     elif reason == "too_large":
-        needs = "smaller_bundle"            # E-3: not "pack it again" (the same size answers the same) but "pack it under ``limitBytes``"
+        needs = "smaller_bundle"            # not "pack it again" (the same size answers the same) but "pack it under ``limitBytes``"
     elif reason in _INVALID_BUNDLE:
         needs = "new_bundle"
     elif reason == "check_failed":
@@ -1359,7 +1359,7 @@ def _native_table(db: sqlite3.Connection) -> bool | None:
 
 
 def _ensure_native_table(db: sqlite3.Connection) -> bool:
-    """Whether the receiver can store original wording now; makes the table with the engine's one DDL (``memory_runtime.NATIVE_TABLE_DDL``) when there is none (N-2). Runs inside the batch's transaction."""
+    """Whether the receiver can store original wording now; makes the table with the engine's one DDL (``memory_runtime.NATIVE_TABLE_DDL``) when there is none. Runs inside the batch's transaction."""
     state = _native_table(db)
     if state is None:
         try:
@@ -1436,7 +1436,7 @@ def _insert_batch(db: sqlite3.Connection, owner: str, bundle: sqlite3.Connection
     rules = ledger.rules
     admission = _Admission(rules, strict=not trusted)
     from .memory_curation_decisions import POLICY
-    # The columns of the two tables are asked once per batch, not once per line (E-4: the per-line PRAGMA table_info was 76 % of an import's time). Neither table changes inside the transaction.
+    # The columns of the two tables are asked once per batch, not once per line (the per-line PRAGMA table_info was 76 % of an import's time). Neither table changes inside the transaction.
     entry_have = set(split._columns(db, "memory_entries"))
     bind_have = set(split._columns(db, "memory_identity_bindings"))
     native_ready = False                                    # the original-wording table, once it is known to be usable in this transaction
@@ -1461,7 +1461,7 @@ def _insert_batch(db: sqlite3.Connection, owner: str, bundle: sqlite3.Connection
             if taken is not None:
                 if plan is not None and takes:
                     plan["used"] += 1                       # it was left out of the receiver's count (``_ceiling_room``): it takes its place in the room here
-                # A row of the receiver (or this same line from an earlier call) is never overwritten. The sender may delete its line only if the receiver holds THIS line (#7): the same words
+                # A row of the receiver (or this same line from an earlier call) is never overwritten. The sender may delete its line only if the receiver holds THIS line: the same words
                 # (``idTaken``, as before), or the receiver forgot it (a blank row whose words the receiver's ledger holds: the rule of step 3). Another text under the id is refused (``id_taken``).
                 if _same_line(db, row["id"], taken[0], text, native, rules):
                     if _attach_native(db, counts, row["id"], native, row["created_at"]) == "failed":
@@ -1478,7 +1478,7 @@ def _insert_batch(db: sqlite3.Connection, owner: str, bundle: sqlite3.Connection
                 continue
             digest = _hash(text)
             if live.get(digest, set()) & _kinds_of(rules, row["kind"]):
-                if isinstance(native, str):                  # step 4 drops the line, so its original wording goes onto the receiver's line with the same words (follow-up)
+                if isinstance(native, str):                  # step 4 drops the line, so its original wording goes onto the receiver's line with the same words
                     target = ledger.live_line(db, digest, _kinds_of(rules, row["kind"]))
                     if target is None or _attach_native(db, counts, target, native, row["created_at"]) == "failed":
                         _refuse(counts, row["id"], "native_not_stored")
@@ -1495,7 +1495,7 @@ def _insert_batch(db: sqlite3.Connection, owner: str, bundle: sqlite3.Connection
             if keep_native and not native_ready:
                 native_ready = _ensure_native_table(db)
             if keep_native and not native_ready:
-                _refuse(counts, row["id"], "native_not_stored")      # no original wording is dropped silently: the line stays on the sender whole (N-2)
+                _refuse(counts, row["id"], "native_not_stored")      # no original wording is dropped silently: the line stays on the sender whole
                 continue
             # Only id, kind, text, date and the embedding are the bundle's (and, from a trusted sender, confidence and sensitivity inside their closed sets). Everything else is this computer's: the Personal scope, a
             # medium-confidence internal line the way a normal write makes it, no project, no agent, no chat, no evidence, no context.
@@ -1548,7 +1548,7 @@ def _insert_batch(db: sqlite3.Connection, owner: str, bundle: sqlite3.Connection
 def _home_refusal(path: Path, rules: dict[str, Any] | None) -> dict[str, Any] | None:
     """An import is a Personal write: a store whose home mirror (``one_home_state``) says ``away`` or ``sealed`` (the ruleset's ``deniedHomeStates``; without a readable ruleset the two known words) is not
     written, and neither is a store whose mirror is PRESENT but is not one of the known words (``home``, ``away``, ``sealed``, lower case, text): a mirror that cannot be read is not a home. The normal
-    write reads the same mirror the same way (``memory_classify.home_state``; F-16).
+    write reads the same mirror the same way (``memory_classify.home_state``).
     No mirror (no table, no key: every install today), a mirror that says ``home`` or a file that cannot be opened: not refused. Reads the file read-only, so a refusal writes nothing. ``purge`` does not
     ask: the old home is ``away`` after a move and is where the old lines are deleted."""
     if not path.is_file():
@@ -1582,7 +1582,7 @@ def _home_refusal_db(db: sqlite3.Connection, rules: dict[str, Any] | None) -> di
 
 def _engine_report(extra: Iterable[str]) -> tuple[int, list[dict[str, Any]]]:
     """Reads only. ``(copies counted, the copies that do not declare memory_layout >= ENGINE_STAMP_CAPABILITY)``: the one reading of the engine copies that ``import`` (``_engines_refusal``), ``check`` and ``ready`` all use,
-    so their answers cannot differ (home-D4). An inventory that cannot be made confirms nothing."""
+    so their answers cannot differ. An inventory that cannot be made confirms nothing."""
     try:
         copies = split.engine_inventory(list(extra))["copies"]
     except Exception:  # noqa: BLE001 - an inventory that cannot be made confirms nothing
@@ -1633,7 +1633,7 @@ def import_rows(owner: str, bundle_path: str | os.PathLike[str], *, pause: float
     added is not in the list of the call that finishes the job.
 
     ``no_stamps``: take no forget stamp from the bundle and blank no line of this computer (the old-record road: the sender is a computer that was not the home, and what it forgot is not the owner's word on this
-    one; B1). Steps 1 and 2 are skipped, ``blanked`` and ``wouldBlank`` are 0; step 3 still uses this computer's own stamps. Without it (a move) the behaviour is what it was."""
+    one). Steps 1 and 2 are skipped, ``blanked`` and ``wouldBlank`` are 0; step 3 still uses this computer's own stamps. Without it (a move) the behaviour is what it was."""
     verdict = check(bundle_path, no_stamps=no_stamps, limit_bytes=limit_bytes)
     if verdict["state"] != "ok":
         return {"schema": SCHEMA, "state": "invalid", "reason": verdict["reason"], **{k: verdict[k] for k in ("limitBytes", "maxLimitBytes", "bundleBytes") if k in verdict}}
@@ -1675,7 +1675,7 @@ def import_rows(owner: str, bundle_path: str | os.PathLike[str], *, pause: float
                 names = split._columns(bundle, "memory_entries")
                 has_native = _NATIVE in split._tables(bundle)
                 # By kind, newest first inside a kind (see ``_insert_batch``). The order is read once, as row numbers, and the lines are fetched in slices of it: a walk that continues "after the last line seen" by (date, id) loses every line
-                # after one whose date is NULL or of another type, and a line never visited is in no ``rejectedIds`` and is deleted by the sender's purge (#10).
+                # after one whose date is NULL or of another type, and a line never visited is in no ``rejectedIds`` and is deleted by the sender's purge.
                 order = [r[0] for r in bundle.execute(f"SELECT rowid FROM memory_entries ORDER BY {tier_order_sql()},created_at DESC,id DESC")]
                 first = True
                 admission = _Admission(rules, strict=no_stamps)

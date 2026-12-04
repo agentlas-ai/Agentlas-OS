@@ -1665,7 +1665,7 @@ def route_request(
             **({"hub": hub} if hub is not None else {}),
             "suggestions": suggestions,
             "reasons": [
-                "no local match; hub unavailable or empty - propose building a new agent via /hep-build"
+                "no local match; hub unavailable or empty - propose building a new agent via /agentlas-build"
                 if use_hub
                 else "no auto-eligible local match (hub disabled)"
             ],

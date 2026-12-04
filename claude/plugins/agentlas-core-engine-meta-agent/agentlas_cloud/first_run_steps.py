@@ -28,7 +28,7 @@ from .first_run import (ORPHAN_SOURCES, ORPHAN_VERSIONS, RECEIPTS, KEEP_EMPTY_TU
 
 _DELETED_NAMES = (("tickets", "tickets"), ("episodes", "episodes"), ("decisions", "decisions"), ("curation_jobs", "curationJobs"), ("translation_jobs", "translationJobs"),
                   ("operations", "operations"), ("sources", "sourceCatalogue"), ("source_versions", "sourceVersions"), ("checkpoints", "checkpoints"))
-PRUNE_BATCH = 500                # tickets per transaction of the empty-turn cleanup (§11.3)
+PRUNE_BATCH = 500                # tickets per transaction of the empty-turn cleanup
 UPDATER_TIMEOUT_SECONDS = 120    # one run of the installed engine's own updater (it downloads a release)
 
 
@@ -79,7 +79,7 @@ def prune_empty_turns_in(rt: Any, *, now: float | None = None, batch_rows: int =
     (``tickets``, ``episodes``, ``decisions``, ``curationJobs``, ``operations``, ``sourceCatalogue``, ``sourceVersions``, ``migrationReceipts``) plus
     ``translationJobs`` and ``checkpoints`` (queued translations of the removed summaries; continuation checkpoints made from the removed turns).
     A turn that is not removed because a context's two newest checkpoints point at it, or whose operation row is stuck ``processing``, stays past
-    its 30 days: the 30 days of are "at least", not "exactly".
+    its 30 days: the 30 days are "at least", not "exactly".
     ``busy`` when another mover holds ``.split.lock``; ``more`` is True when the budget ended before the work did."""
     from . import memory_split as split
     now = time.time() if now is None else now
@@ -294,8 +294,7 @@ def _end_process_tree(process: Any) -> None:
 def run_installed_updater(timeout: float = UPDATER_TIMEOUT_SECONDS) -> dict[str, Any]:
     """The manual update path of the engine that is INSTALLED (``<agentlas home>/runtime/current``), run once in its own process.
 
-    The environment loses ``HEPHAESTUS_AUTO_UPDATE_WORKER`` so the updater takes the manual path (no 30-minute spacing, no 20-try limit,
-); a caller that was itself started by the background worker must not hand that flag on. The child's answer is the retry's
+    The environment loses ``HEPHAESTUS_AUTO_UPDATE_WORKER`` so the updater takes the manual path (no 30-minute spacing, no 20-try limit); a caller that was itself started by the background worker must not hand that flag on. The child's answer is the retry's
     own status plus whether the download part reached the network. When it runs past ``timeout`` the child and every process it started are
     ended (so the caller's own, longer limit never has to find them). Never raises."""
     current = agent_home.agentlas_home() / "runtime" / "current"
@@ -409,7 +408,7 @@ def step_empty_turns(owner: str, *, now: float | None = None, budget_seconds: fl
 
 
 def step_tidy(owner: str, *, now: float | None = None, budget_seconds: float | None = None, check_only: bool = False, removed_agents: Iterable[str] = ()) -> dict[str, Any]:
-    """The' step (``first_run_tidy``) as a step answer. ``check_only`` reads (read-only connection) what is left and what is left on purpose."""
+    """The step (``first_run_tidy``) as a step answer. ``check_only`` reads (read-only connection) what is left and what is left on purpose."""
     from . import first_run_tidy as tidy
     if check_only:
         path = _store_path(owner)

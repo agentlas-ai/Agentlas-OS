@@ -36,31 +36,9 @@ from ..windows_console import no_console_window
 
 RUNNER_VERSION = "stormbreaker.auto_runner.v3"
 VERIFICATION_RECEIPT_SCHEMA = "stormbreaker.packet-verification-receipt.v2"
-STORMBREAKER_RESEARCH_LOADOUTS = {"auto", "safe", "public-web", "social", "browser", "full", "recommended"}
-STORMBREAKER_RESEARCH_DEPTHS = {"quick", "deep"}
-STORMBREAKER_DEFAULT_RESEARCH_LOADOUT = "safe"
-STORMBREAKER_DEFAULT_RESEARCH_DEPTH = "quick"
-STORMBREAKER_DEFAULT_FOLLOW_RESULTS = 1
-STORMBREAKER_RESEARCH_MODULES = {
-    "browser.agent_cli",
-    "browser.browser_use",
-    "browser.playwright_mcp",
-    "browser.stagehand",
-    "browser.steel",
-    "browser.hyperagent",
-    "platform.reddit",
-    "platform.reddit.oauth",
-    "platform.threads",
-    "platform.threads.public",
-    "read.http",
-    "read.insane_fetch",
-    "read.jina",
-    "search.ddg_html",
-    "search.github_repos",
-    "search.jina",
-    "search.news_rss",
-}
-STORMBREAKER_SAFE_RESEARCH_MODULES = ["search.ddg_html", "search.news_rss", "read.http"]
+# Resume identities written before the research engine was removed carry two research fields. A run that gathered
+# no research evidence recorded these values, so they stay fixed and an older journal's verified packets still resume.
+_NO_RESEARCH_OPTIONS_SHA256 = "74f0f07bb2c60f12488e71171733b0b070f03db636429ef174805cd63da20996"
 
 
 def run_stormbreaker_query(
@@ -81,11 +59,6 @@ def run_stormbreaker_query(
     execute_card_commands: bool = False,
     max_workers: int | None = None,
     timeout_seconds: int = 900,
-    research_evidence: bool = False,
-    research_loadout: str = STORMBREAKER_DEFAULT_RESEARCH_LOADOUT,
-    research_depth: str = STORMBREAKER_DEFAULT_RESEARCH_DEPTH,
-    research_follow_results: int = STORMBREAKER_DEFAULT_FOLLOW_RESULTS,
-    research_variants: list[str] | None = None,
     work_brief: dict[str, Any] | None = None,
     max_replans: int = 2,
 ) -> dict[str, Any]:
@@ -144,11 +117,6 @@ def run_stormbreaker_query(
         execute_card_commands=execute_card_commands,
         max_workers=max_workers,
         timeout_seconds=timeout_seconds,
-        research_evidence=research_evidence,
-        research_loadout=research_loadout,
-        research_depth=research_depth,
-        research_follow_results=research_follow_results,
-        research_variants=research_variants,
         max_replans=max_replans,
     )
     result["execution_harness"] = goal_ultracode_harness()
@@ -403,11 +371,6 @@ def run_stormbreaker_decision(
     execute_card_commands: bool = False,
     max_workers: int | None = None,
     timeout_seconds: int = 900,
-    research_evidence: bool = False,
-    research_loadout: str = STORMBREAKER_DEFAULT_RESEARCH_LOADOUT,
-    research_depth: str = STORMBREAKER_DEFAULT_RESEARCH_DEPTH,
-    research_follow_results: int = STORMBREAKER_DEFAULT_FOLLOW_RESULTS,
-    research_variants: list[str] | None = None,
     max_replans: int = 2,
     host_runtime: str | None = None,
     _network_pipeline: bool = False,
@@ -456,12 +419,6 @@ def run_stormbreaker_decision(
     # acceptance criteria and exit conditions become per-packet execution
     # context instead of dying with the original chat turn.
     work_brief = decision.get("work_brief") if isinstance(decision.get("work_brief"), dict) else None
-    research_options = _research_options(
-        loadout=research_loadout,
-        depth=research_depth,
-        follow_results=research_follow_results,
-        variants=research_variants,
-    )
     # A decision file or stale adapter may carry an old/modified harness. Core
     # never executes that copy: every run is reconciled to this release's
     # canonical protocol and digest.
@@ -475,8 +432,6 @@ def run_stormbreaker_decision(
         mode=mode,
         executor_command=executor_command,
         verifier_command=verifier_command,
-        research_evidence=research_evidence,
-        research_options=research_options,
         user_query=user_query,
         work_brief=work_brief,
         execution_harness=execution_harness,
@@ -494,8 +449,6 @@ def run_stormbreaker_decision(
             "route_receipt_id": decision.get("receipt_id"),
             "execution_mode": mode,
             "max_workers": max_parallel,
-            "research_evidence": "enabled" if research_evidence else "disabled",
-            "research_options": research_options if research_evidence else None,
             "execution_harness": {
                 "harness_id": execution_harness.get("harness_id"),
                 "mode": execution_harness.get("mode"),
@@ -559,8 +512,6 @@ def run_stormbreaker_decision(
                         verifier_command=verifier_command,
                         execute_card_commands=execute_card_commands,
                         timeout_seconds=timeout_seconds,
-                        research_evidence=research_evidence,
-                        research_options=research_options,
                         user_query=user_query,
                         work_brief=work_brief,
                         execution_harness=execution_harness,
@@ -690,8 +641,6 @@ def run_stormbreaker_decision(
             for item in hub_invocations
             if isinstance(item, Mapping)
         ]
-    if research_evidence:
-        result["research_options"] = research_options
     return result
 
 
@@ -708,8 +657,6 @@ def _run_packet(
     verifier_command: str | None,
     execute_card_commands: bool,
     timeout_seconds: int,
-    research_evidence: bool,
-    research_options: dict[str, Any],
     user_query: str = "",
     work_brief: dict[str, Any] | None = None,
     execution_harness: dict[str, Any] | None = None,
@@ -734,8 +681,6 @@ def _run_packet(
             mode=_execution_mode(executor_command, execute_card_commands),
             executor_command=executor_command,
             verifier_command=verifier_command,
-            research_evidence=research_evidence,
-            research_options=research_options,
             user_query=user_query,
             work_brief=work_brief,
             execution_harness=execution_harness or goal_ultracode_harness(),
@@ -754,8 +699,6 @@ def _run_packet(
             verifier_command=verifier_command,
             execute_card_commands=execute_card_commands,
             timeout_seconds=timeout_seconds,
-            research_evidence=research_evidence,
-            research_options=research_options,
             user_query=user_query,
             work_brief=work_brief,
             execution_harness=execution_harness,
@@ -784,8 +727,6 @@ def _run_packet_claimed(
     verifier_command: str | None,
     execute_card_commands: bool,
     timeout_seconds: int,
-    research_evidence: bool,
-    research_options: dict[str, Any],
     user_query: str = "",
     work_brief: dict[str, Any] | None = None,
     execution_harness: dict[str, Any] | None = None,
@@ -812,8 +753,6 @@ def _run_packet_claimed(
         mode=mode,
         executor_command=executor_command,
         verifier_command=verifier_command,
-        research_evidence=research_evidence,
-        research_options=research_options,
         user_query=user_query,
         work_brief=work_brief,
         execution_harness=execution_harness or goal_ultracode_harness(),
@@ -822,15 +761,6 @@ def _run_packet_claimed(
     execution_receipt_id = uuid.uuid4().hex[:16]
     selection_status = session.get("selection_status")
     blocked_selection = selection_status in {"no_available_session", "invalid_session_inventory", "policy_unresolved"}
-    research_summary = None if blocked_selection else _collect_packet_research_evidence(
-        packet,
-        enabled=research_evidence,
-        project=project,
-        write_scope=write_scope,
-        home=home,
-        options=research_options,
-        user_query=user_query,
-    )
 
     packet_contract = {
         "runner_version": RUNNER_VERSION,
@@ -893,8 +823,6 @@ def _run_packet_claimed(
         }
     if work_brief is not None:
         packet_contract["work_brief"] = work_brief
-    if research_summary is not None:
-        packet_contract["research_evidence"] = research_summary
     atomic_write_json(packet_file, packet_contract)
     _append_journal(
         journal,
@@ -907,13 +835,10 @@ def _run_packet_claimed(
             "parallel_group": group_id,
             "write_scope": _relative_to_project(project, write_scope),
             "execution_mode": mode,
-            "research_evidence": research_summary,
         },
     )
 
     packet_for_execution = dict(packet)
-    if research_summary is not None:
-        packet_for_execution["research_evidence"] = research_summary
     loop_spec = packet.get("loop") if isinstance(packet.get("loop"), dict) else None
     if blocked_selection:
         if mode == "materialize":
@@ -999,8 +924,6 @@ def _run_packet_claimed(
         result["verification_receipt_sha256"] = _file_sha256(verification_receipt_file)
     if completed.get("goal_loop") is not None:
         result["goal_loop"] = completed["goal_loop"]
-    if research_summary is not None:
-        result["research_evidence"] = research_summary
     atomic_write_json(result_file, result)
     record_execution(
         execution_receipt_id,
@@ -1430,10 +1353,6 @@ def _run_subprocess(
             "STORMBREAKER_WRITE_SCOPE": str(write_scope),
             "STORMBREAKER_PACKET_FILE": str(packet_file),
             "STORMBREAKER_PROJECT_DIR": str(project),
-            "STORMBREAKER_RESEARCH_EVIDENCE_FILE": str(((packet.get("research_evidence") or {}).get("file")) or ""),
-            "STORMBREAKER_RESEARCH_PREFLIGHT_FILE": str(((packet.get("research_evidence") or {}).get("preflight", {}).get("file")) or ""),
-            "STORMBREAKER_RESEARCH_STATUS_FILE": str(((packet.get("research_evidence") or {}).get("readiness", {}).get("file")) or ""),
-            "STORMBREAKER_RESEARCH_RECEIPT_ID": str(((packet.get("research_evidence") or {}).get("receipt_id")) or ""),
             "STORMBREAKER_HARNESS_ID": str(harness.get("harness_id") or ""),
             "STORMBREAKER_HARNESS_MODE": str(harness.get("mode") or ""),
             "STORMBREAKER_HARNESS_PROMPT_SHA256": str(harness.get("prompt_sha256") or ""),
@@ -1646,8 +1565,6 @@ def _packet_resume_identity(
     mode: str,
     executor_command: str | None,
     verifier_command: str | None,
-    research_evidence: bool,
-    research_options: Mapping[str, Any],
     user_query: str,
     work_brief: Mapping[str, Any] | None,
     execution_harness: Mapping[str, Any],
@@ -1660,8 +1577,8 @@ def _packet_resume_identity(
         "execution_mode": mode,
         "executor_command_sha256": _text_sha256(executor_command),
         "verifier_command_sha256": _text_sha256(verifier_command),
-        "research_evidence": bool(research_evidence),
-        "research_options_sha256": _canonical_sha256(research_options),
+        "research_evidence": False,
+        "research_options_sha256": _NO_RESEARCH_OPTIONS_SHA256,
         "user_query_sha256": _text_sha256(user_query),
         "work_brief_sha256": _canonical_sha256(work_brief or {}),
         "harness_id": str(execution_harness.get("harness_id") or ""),
@@ -1678,8 +1595,6 @@ def _restore_passing_packet_results(
     mode: str,
     executor_command: str | None,
     verifier_command: str | None,
-    research_evidence: bool,
-    research_options: Mapping[str, Any],
     user_query: str,
     work_brief: Mapping[str, Any] | None,
     execution_harness: Mapping[str, Any],
@@ -1695,8 +1610,6 @@ def _restore_passing_packet_results(
             mode=mode,
             executor_command=executor_command,
             verifier_command=verifier_command,
-            research_evidence=research_evidence,
-            research_options=research_options,
             user_query=user_query,
             work_brief=work_brief,
             execution_harness=execution_harness,
@@ -1715,8 +1628,6 @@ def _restore_passing_packet_result(
     mode: str,
     executor_command: str | None,
     verifier_command: str | None,
-    research_evidence: bool,
-    research_options: Mapping[str, Any],
     user_query: str,
     work_brief: Mapping[str, Any] | None,
     execution_harness: Mapping[str, Any],
@@ -1738,8 +1649,6 @@ def _restore_passing_packet_result(
         mode=mode,
         executor_command=executor_command,
         verifier_command=verifier_command,
-        research_evidence=research_evidence,
-        research_options=research_options,
         user_query=user_query,
         work_brief=work_brief,
         execution_harness=execution_harness,
@@ -1903,573 +1812,6 @@ def _blocked_packet_result(
 
 def _append_journal(path: Path, payload: dict[str, Any]) -> None:
     append_jsonl(path, {"ts": utc_now(), **payload})
-
-
-def _collect_packet_research_evidence(
-    packet: Mapping[str, Any],
-    *,
-    enabled: bool,
-    project: Path,
-    write_scope: Path,
-    home: Path,
-    options: Mapping[str, Any],
-    user_query: str = "",
-) -> dict[str, Any] | None:
-    if not enabled:
-        return None
-    if not _packet_wants_research(packet):
-        return None
-
-    evidence_file = write_scope / "research-evidence.json"
-    request = _packet_research_request(packet, options=options, home=home, user_query=user_query)
-    preflight_file = write_scope / "research-preflight.json"
-    preflight = _packet_research_preflight(request, home=home)
-    atomic_write_json(preflight_file, preflight)
-    readiness_file = write_scope / "research-status.json"
-    readiness = _packet_research_status(home=home)
-    atomic_write_json(readiness_file, readiness)
-    from agentlas_cloud.research import run_research
-
-    result = run_research(_engine_research_request(request), home=home)
-    atomic_write_json(evidence_file, result)
-    receipt = result.get("receipt") if isinstance(result, dict) else {}
-    request_payload = result.get("request") if isinstance(result, dict) else {}
-    policy_payload = receipt.get("policy") if isinstance(receipt, Mapping) else {}
-    evidence_quality = policy_payload.get("evidence_quality") if isinstance(policy_payload, Mapping) else {}
-    evidence_coverage = policy_payload.get("evidence_coverage") if isinstance(policy_payload, Mapping) else {}
-    capability_summary = result.get("capability_summary") if isinstance(result.get("capability_summary"), Mapping) else {}
-    if not capability_summary and isinstance(policy_payload, Mapping):
-        maybe_capability = policy_payload.get("capability_summary")
-        capability_summary = maybe_capability if isinstance(maybe_capability, Mapping) else {}
-    results = result.get("results") if isinstance(result, dict) else []
-    result_summaries = []
-    if isinstance(results, list):
-        for item in results[:8]:
-            if not isinstance(item, Mapping):
-                continue
-            result_summaries.append(
-                {
-                    "title": item.get("title"),
-                    "url": item.get("url"),
-                    "platform": item.get("platform"),
-                    "confidence": item.get("confidence"),
-                    "limits": item.get("limits") or [],
-                }
-            )
-    return {
-        "status": result.get("status") if isinstance(result, dict) else "error",
-        "file": _relative_to_project(project, evidence_file),
-        "preflight": _research_preflight_summary(preflight, file=_relative_to_project(project, preflight_file)),
-        "readiness": _research_status_summary(readiness, file=_relative_to_project(project, readiness_file)),
-        "receipt_id": receipt.get("receipt_id") if isinstance(receipt, Mapping) else None,
-        "request_hash": request_payload.get("request_hash") if isinstance(request_payload, Mapping) else None,
-        "request": _research_request_summary(request_payload),
-        "module_chain": receipt.get("module_chain") if isinstance(receipt, Mapping) else [],
-        "options": dict(options),
-        "recommendation": _research_recommendation_summary(request.get("_stormbreaker_recommendation")),
-        "capability_summary": _research_capability_summary(capability_summary),
-        "result_count": len(results) if isinstance(results, list) else 0,
-        "evidence_quality": {
-            "status": evidence_quality.get("status"),
-            "score": evidence_quality.get("score"),
-            "direct_read_count": evidence_quality.get("direct_read_count"),
-            "search_result_count": evidence_quality.get("search_result_count"),
-            "source_class_counts": evidence_quality.get("source_class_counts") or {},
-        }
-        if isinstance(evidence_quality, Mapping)
-        else {},
-        "evidence_coverage": {
-            "status": evidence_coverage.get("status"),
-            "search_only": evidence_coverage.get("search_only"),
-            "official_social_evidence": evidence_coverage.get("official_social_evidence"),
-            "public_social_fallback_evidence": evidence_coverage.get("public_social_fallback_evidence"),
-            "public_social_fallback_platforms": evidence_coverage.get("public_social_fallback_platforms") or [],
-            "official_social_modules_missing": evidence_coverage.get("official_social_modules_missing") or [],
-            "missing_credentials": evidence_coverage.get("missing_credentials") or [],
-            "browser_evidence": evidence_coverage.get("browser_evidence"),
-            "completion_blockers": evidence_coverage.get("completion_blockers") or [],
-            "warnings": evidence_coverage.get("warnings") or [],
-        }
-        if isinstance(evidence_coverage, Mapping)
-        else {},
-        "results": result_summaries,
-    }
-
-
-def _research_capability_summary(value: Any) -> dict[str, Any]:
-    if not isinstance(value, Mapping):
-        return {}
-    browser = value.get("browser") if isinstance(value.get("browser"), Mapping) else {}
-    social = value.get("social") if isinstance(value.get("social"), Mapping) else {}
-    trust = value.get("trust") if isinstance(value.get("trust"), Mapping) else {}
-    web = value.get("web") if isinstance(value.get("web"), Mapping) else {}
-    return {
-        "status": value.get("status"),
-        "loadout": value.get("loadout"),
-        "max_weight": value.get("max_weight"),
-        "depth": value.get("depth"),
-        "mounted_modules": _dedupe_strings(_string_list(value.get("mounted_modules")))[:24],
-        "heavy_modules_mounted": [
-            {"id": item.get("id"), "weight": item.get("weight")}
-            for item in _mapping_list(value.get("heavy_modules_mounted"))[:12]
-            if isinstance(item, Mapping)
-        ],
-        "browser": {
-            "requested": browser.get("requested"),
-            "attempted": browser.get("attempted"),
-            "used": browser.get("used"),
-            "status": browser.get("status"),
-            "modules": _dedupe_strings(_string_list(browser.get("modules")))[:8],
-            "evidence": browser.get("evidence"),
-        },
-        "social": {
-            "requested": social.get("requested"),
-            "official_evidence": social.get("official_evidence"),
-            "public_fallback_evidence": social.get("public_fallback_evidence"),
-            "public_fallback_platforms": _dedupe_strings(_string_list(social.get("public_fallback_platforms")))[:8],
-            "official_missing_modules": _dedupe_strings(_string_list(social.get("official_missing_modules")))[:8],
-            "missing_proofs": _dedupe_strings(_string_list(social.get("missing_proofs")))[:8],
-        },
-        "web": {
-            "search_evidence": web.get("search_evidence"),
-            "direct_read_evidence": web.get("direct_read_evidence"),
-            "search_only": web.get("search_only"),
-        },
-        "trust": {
-            "usable_result_count": trust.get("usable_result_count"),
-            "warnings": _dedupe_strings(_string_list(trust.get("warnings")))[:8],
-            "missing_proofs": _dedupe_strings(_string_list(trust.get("missing_proofs")))[:8],
-            "can_use_for_build_context": trust.get("can_use_for_build_context"),
-        },
-}
-
-
-def _mapping_list(value: Any) -> list[Mapping[str, Any]]:
-    return [item for item in value if isinstance(item, Mapping)] if isinstance(value, list) else []
-
-
-def _packet_research_status(*, home: Path) -> dict[str, Any]:
-    from agentlas_cloud.research import run_research_status
-
-    return run_research_status(home=home)
-
-
-def _packet_research_preflight(request: Mapping[str, Any], *, home: Path) -> dict[str, Any]:
-    from agentlas_cloud.research import run_research_preflight
-
-    max_cost = request.get("max_cost") if isinstance(request.get("max_cost"), Mapping) else {}
-    max_requests = max_cost.get("requests") if isinstance(max_cost, Mapping) else None
-    try:
-        max_requests_value = int(max_requests) if max_requests is not None else None
-    except (TypeError, ValueError):
-        max_requests_value = None
-    return run_research_preflight(
-        query=str(request.get("query") or "agent research evidence"),
-        source_hints=_string_list(request.get("source_hints")),
-        loadout=str(request.get("loadout") or STORMBREAKER_DEFAULT_RESEARCH_LOADOUT),
-        depth=str(request.get("depth") or STORMBREAKER_DEFAULT_RESEARCH_DEPTH),
-        follow_results=_safe_int(request.get("follow_results"), 0),
-        query_variants=_string_list(request.get("query_variants")),
-        max_requests=max_requests_value,
-        max_weight=str(request.get("max_weight") or ""),
-        allowed_modules=_string_list(request.get("allowed_modules")),
-        forbidden_modules=_string_list(request.get("forbidden_modules")),
-        home=home,
-    )
-
-
-def _research_preflight_summary(preflight: Any, *, file: str) -> dict[str, Any]:
-    if not isinstance(preflight, Mapping):
-        return {"file": file, "status": "error"}
-    summary = preflight.get("summary") if isinstance(preflight.get("summary"), Mapping) else {}
-    boundaries = preflight.get("boundaries") if isinstance(preflight.get("boundaries"), Mapping) else {}
-    slot_summary = preflight.get("slot_summary") if isinstance(preflight.get("slot_summary"), Mapping) else {}
-    readiness_blockers = preflight.get("readiness_blockers") if isinstance(preflight.get("readiness_blockers"), list) else []
-    mount_decision = preflight.get("mount_decision") if isinstance(preflight.get("mount_decision"), Mapping) else {}
-    return {
-        "file": file,
-        "status": preflight.get("status"),
-        "requested_loadout": preflight.get("requested_loadout"),
-        "resolved_loadout": preflight.get("resolved_loadout"),
-        "commands_will_run": preflight.get("commands_will_run"),
-        "network_will_run": preflight.get("network_will_run"),
-        "browser_will_run": preflight.get("browser_will_run"),
-        "mounted_module_count": summary.get("mounted_module_count"),
-        "heavy_mounted_module_count": summary.get("heavy_mounted_module_count"),
-        "browser_modules_mounted": summary.get("browser_modules_mounted"),
-        "readiness_blocker_count": summary.get("readiness_blocker_count"),
-        "slot_summary": _compact_slot_summary(slot_summary),
-        "mount_decision": _research_mount_decision_summary(mount_decision),
-        "readiness_blockers": [_compact_readiness_blocker(item) for item in readiness_blockers[:8] if isinstance(item, Mapping)],
-        "boundaries": {
-            "heavy_modules_are_detachable": boundaries.get("heavy_modules_are_detachable"),
-            "browser_requires_browser_or_full_loadout_or_explicit_allow": boundaries.get("browser_requires_browser_or_full_loadout_or_explicit_allow"),
-            "preflight_executes_modules": boundaries.get("preflight_executes_modules"),
-        },
-    }
-
-
-def _research_status_summary(status: Any, *, file: str) -> dict[str, Any]:
-    if not isinstance(status, Mapping):
-        return {"file": file, "status": "error"}
-    summary = status.get("summary") if isinstance(status.get("summary"), Mapping) else {}
-    proof_coverage = status.get("proof_coverage") if isinstance(status.get("proof_coverage"), Mapping) else {}
-    requirements = status.get("requirements") if isinstance(status.get("requirements"), list) else []
-    return {
-        "file": file,
-        "status": status.get("status"),
-        "goal_ready": bool(status.get("goal_ready")),
-        "commands_will_run": status.get("commands_will_run"),
-        "network_will_run": status.get("network_will_run"),
-        "credentials_exposed_to_model": status.get("credentials_exposed_to_model"),
-        "summary": {
-            "core_engine_ok": summary.get("core_engine_ok"),
-            "public_social_fallbacks_ok": summary.get("public_social_fallbacks_ok"),
-            "browser_hardpoint_ok": summary.get("browser_hardpoint_ok"),
-            "credentialed_social_ok": summary.get("credentialed_social_ok"),
-            "official_social_missing": _dedupe_strings(_string_list(summary.get("official_social_missing")))[:8],
-            "missing_or_unready_proofs": _dedupe_strings(_string_list(summary.get("missing_or_unready_proofs")))[:8],
-            "missing_env": _dedupe_strings(_string_list(summary.get("missing_env")))[:8],
-        },
-        "proof_coverage": {
-            "required_ok": _dedupe_strings(_string_list(proof_coverage.get("required_ok")))[:8],
-            "required_missing": _dedupe_strings(_string_list(proof_coverage.get("required_missing")))[:8],
-            "public_fallback_ok": _dedupe_strings(_string_list(proof_coverage.get("public_fallback_ok")))[:8],
-            "public_fallback_missing": _dedupe_strings(_string_list(proof_coverage.get("public_fallback_missing")))[:8],
-            "browser_hardpoint_status": proof_coverage.get("browser_hardpoint_status"),
-        },
-        "requirements": [
-            _compact_research_requirement(item)
-            for item in requirements[:12]
-            if isinstance(item, Mapping)
-        ],
-        "next_commands": _dedupe_strings(_string_list(status.get("next_commands")))[:8],
-    }
-
-
-def _compact_research_requirement(item: Mapping[str, Any]) -> dict[str, Any]:
-    setup = item.get("setup") if isinstance(item.get("setup"), Mapping) else {}
-    return {
-        "id": item.get("id"),
-        "status": item.get("status"),
-        "missing_proofs": _dedupe_strings(_string_list(item.get("missing_proofs")))[:6],
-        "check_command": item.get("check_command") or "",
-        "missing_env": _dedupe_strings(_string_list(setup.get("missing_env")))[:8],
-    }
-
-
-def _compact_slot_summary(slot_summary: Mapping[str, Any]) -> dict[str, Any]:
-    compact: dict[str, Any] = {}
-    for slot, payload in slot_summary.items():
-        if not isinstance(payload, Mapping):
-            continue
-        compact[str(slot)] = {
-            "mounted_count": payload.get("mounted_count"),
-            "detached_count": payload.get("detached_count"),
-            "unready_mounted_count": payload.get("unready_mounted_count"),
-            "mounted_modules": _dedupe_strings(_string_list(payload.get("mounted_modules")))[:12],
-        }
-    return compact
-
-
-def _compact_readiness_blocker(item: Mapping[str, Any]) -> dict[str, Any]:
-    return {
-        "id": item.get("id"),
-        "slot": item.get("slot"),
-        "state": item.get("state"),
-        "reason": item.get("reason"),
-        "missing_env": _dedupe_strings(_string_list(item.get("missing_env")))[:8],
-    }
-
-
-def _research_request_summary(request: Any) -> dict[str, Any]:
-    if not isinstance(request, Mapping):
-        return {}
-    summary: dict[str, Any] = {}
-    query = " ".join(str(request.get("query") or "").split())[:300]
-    if query:
-        summary["query"] = query
-    for key in ("loadout", "depth"):
-        value = request.get(key)
-        if value is not None:
-            summary[key] = str(value)
-    if "follow_results" in request:
-        summary["follow_results"] = request.get("follow_results")
-    if "max_weight" in request:
-        summary["max_weight"] = request.get("max_weight")
-    list_limits = {
-        "query_variants": 8,
-        "source_hints": 8,
-        "allowed_modules": 24,
-        "forbidden_modules": 24,
-    }
-    for key, limit in list_limits.items():
-        values = _dedupe_strings(_string_list(request.get(key)))[:limit]
-        if values:
-            summary[key] = values
-    return summary
-
-
-def _packet_wants_research(packet: Mapping[str, Any]) -> bool:
-    if isinstance(packet.get("research_request"), Mapping):
-        return True
-    stage = str(packet.get("stage") or "").lower()
-    return stage in {"plan", "research"}
-
-
-def _packet_research_request(
-    packet: Mapping[str, Any],
-    *,
-    options: Mapping[str, Any],
-    home: Path,
-    user_query: str = "",
-) -> dict[str, Any]:
-    raw = packet.get("research_request")
-    if isinstance(raw, Mapping):
-        request = dict(raw)
-    else:
-        query = _default_research_query(packet, user_query=user_query)
-        search_query = _searchable_research_query(packet, user_query=user_query, fallback=query)
-        request = {
-            "query": query,
-            "intent": "search",
-            "source_hints": [f"search:auto:{search_query}"],
-            "loadout": options.get("loadout") or STORMBREAKER_DEFAULT_RESEARCH_LOADOUT,
-            "follow_results": options.get("follow_results", STORMBREAKER_DEFAULT_FOLLOW_RESULTS),
-        }
-
-    request["query"] = str(request.get("query") or _default_research_query(packet, user_query=user_query))[:300]
-    request["intent"] = str(request.get("intent") or "search")
-    requested_loadout = _research_loadout(str(request.get("loadout") or options.get("loadout") or "safe"))
-    if requested_loadout == "recommended":
-        _apply_recommended_research_options(request, raw=raw, options=options, home=home)
-        requested_loadout = _research_loadout(str(request.get("loadout") or "safe"))
-    request["loadout"] = requested_loadout
-    request["privacy_scope"] = "public"
-    request["depth"] = _research_depth(str(request.get("depth") or options.get("depth") or "quick"))
-    try:
-        follow_results = int(request.get("follow_results", options.get("follow_results", 0)) or 0)
-    except (TypeError, ValueError):
-        follow_results = 0
-    request["follow_results"] = max(0, min(10, follow_results))
-    source_hints = _string_list(request.get("source_hints"))
-    if not source_hints:
-        source_hints = [f"search:auto:{request['query']}"]
-    query_variants = _dedupe_strings(
-        _string_list(request.get("query_variants")) + _string_list(options.get("query_variants"))
-    )
-    if request["loadout"] in {"social", "full"} and _has_auto_search_hint(source_hints):
-        query_variants = _dedupe_strings(query_variants + ["reddit", "threads"])
-    request["query_variants"] = query_variants[:5]
-    if request["loadout"] in {"social", "full"} and _has_auto_search_hint(source_hints):
-        social_query = _primary_auto_search_query(source_hints) or _searchable_research_text(str(request["query"]))
-        source_hints.extend(_social_source_hints(social_query))
-    request["source_hints"] = _dedupe_strings(source_hints)[:5]
-    allowed = _string_list(request.get("allowed_modules"))
-    allowed = [item for item in allowed if item in STORMBREAKER_RESEARCH_MODULES]
-    if allowed:
-        request["allowed_modules"] = allowed
-    elif request["loadout"] == "safe":
-        request["allowed_modules"] = list(STORMBREAKER_SAFE_RESEARCH_MODULES)
-    else:
-        request.pop("allowed_modules", None)
-    forbidden = _string_list(request.get("forbidden_modules"))
-    allowed_for_forbid = _string_list(request.get("allowed_modules"))
-    request["forbidden_modules"] = [item for item in forbidden if item not in allowed_for_forbid]
-    max_requests = max(1, min(10, _safe_int(request.pop("_stormbreaker_max_requests", 5), 5)))
-    request["max_cost"] = {"tokens": 5000, "requests": max_requests, "seconds": 45}
-    return request
-
-
-def _apply_recommended_research_options(
-    request: dict[str, Any],
-    *,
-    raw: Any,
-    options: Mapping[str, Any],
-    home: Path,
-) -> None:
-    from agentlas_cloud.research import run_research_recommendation
-
-    recommendation = run_research_recommendation(
-        query=str(request.get("query") or ""),
-        source_hints=_string_list(request.get("source_hints")),
-        home=home,
-    )
-    rec = recommendation.get("recommendation") if isinstance(recommendation, Mapping) else {}
-    if not isinstance(rec, Mapping):
-        rec = {}
-    request["_stormbreaker_recommendation"] = {
-        "status": recommendation.get("status") if isinstance(recommendation, Mapping) else "error",
-        "loadout": rec.get("loadout"),
-        "depth": rec.get("depth"),
-        "follow_results": rec.get("follow_results"),
-        "max_requests": rec.get("max_requests"),
-        "query_variants": rec.get("query_variants") or [],
-        "reasons": rec.get("reasons") or [],
-        "mount_decision": rec.get("mount_decision") if isinstance(rec.get("mount_decision"), Mapping) else {},
-    }
-    request["loadout"] = _research_loadout(str(rec.get("loadout") or STORMBREAKER_DEFAULT_RESEARCH_LOADOUT))
-    if not isinstance(raw, Mapping) or "depth" not in raw:
-        request["depth"] = rec.get("depth") or options.get("depth") or STORMBREAKER_DEFAULT_RESEARCH_DEPTH
-    if not isinstance(raw, Mapping) or "follow_results" not in raw:
-        request["follow_results"] = rec.get("follow_results", options.get("follow_results", STORMBREAKER_DEFAULT_FOLLOW_RESULTS))
-    request["query_variants"] = _dedupe_strings(_string_list(request.get("query_variants")) + _string_list(rec.get("query_variants")))
-    request["_stormbreaker_max_requests"] = rec.get("max_requests", 5)
-
-
-def _engine_research_request(request: Mapping[str, Any]) -> dict[str, Any]:
-    return {str(key): value for key, value in request.items() if not str(key).startswith("_stormbreaker_")}
-
-
-def _research_recommendation_summary(value: Any) -> dict[str, Any]:
-    if not isinstance(value, Mapping):
-        return {}
-    summary: dict[str, Any] = {}
-    for key in ("status", "loadout", "depth", "follow_results", "max_requests"):
-        if value.get(key) is not None:
-            summary[key] = value.get(key)
-    variants = _dedupe_strings(_string_list(value.get("query_variants")))[:5]
-    if variants:
-        summary["query_variants"] = variants
-    reasons = _dedupe_strings(_string_list(value.get("reasons")))[:8]
-    if reasons:
-        summary["reasons"] = reasons
-    mount_decision = value.get("mount_decision") if isinstance(value.get("mount_decision"), Mapping) else {}
-    if mount_decision:
-        summary["mount_decision"] = _research_mount_decision_summary(mount_decision)
-    return summary
-
-
-def _research_mount_decision_summary(value: Any) -> dict[str, Any]:
-    if not isinstance(value, Mapping):
-        return {}
-    summary: dict[str, Any] = {}
-    for key in (
-        "source",
-        "selected_loadout",
-        "mode",
-        "browser_hardpoints",
-        "credentialed_social",
-        "public_social_fallbacks",
-        "adaptive_public_reader",
-        "heavy_modules",
-        "operator_approval_recommended",
-        "readiness",
-        "next_escalation",
-        "core_boundary",
-    ):
-        if key in value:
-            summary[key] = value.get(key)
-    blockers = _dedupe_strings(_string_list(value.get("readiness_blockers")))[:8]
-    if blockers:
-        summary["readiness_blockers"] = blockers
-    signals = _dedupe_strings(_string_list(value.get("signals_true")))[:8]
-    if signals:
-        summary["signals_true"] = signals
-    reasons = _dedupe_strings(_string_list(value.get("reasons")))[:8]
-    if reasons:
-        summary["reasons"] = reasons
-    return summary
-
-
-def _research_options(
-    *,
-    loadout: str,
-    depth: str,
-    follow_results: int,
-    variants: list[str] | None,
-) -> dict[str, Any]:
-    return {
-        "loadout": _research_loadout(loadout),
-        "depth": _research_depth(depth),
-        "follow_results": max(0, min(10, _safe_int(follow_results, STORMBREAKER_DEFAULT_FOLLOW_RESULTS))),
-        "query_variants": _dedupe_strings(_string_list(variants))[:5],
-    }
-
-
-def _research_loadout(value: str) -> str:
-    normalized = str(value or "").strip()
-    if normalized in STORMBREAKER_RESEARCH_LOADOUTS:
-        return normalized
-    return STORMBREAKER_DEFAULT_RESEARCH_LOADOUT
-
-
-def _research_depth(value: str) -> str:
-    normalized = str(value or "").strip()
-    if normalized in STORMBREAKER_RESEARCH_DEPTHS:
-        return normalized
-    return STORMBREAKER_DEFAULT_RESEARCH_DEPTH
-
-
-def _safe_int(value: Any, default: int) -> int:
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return default
-
-
-def _dedupe_strings(values: list[str]) -> list[str]:
-    seen: set[str] = set()
-    out: list[str] = []
-    for value in values:
-        item = value.strip()
-        if not item or item in seen:
-            continue
-        seen.add(item)
-        out.append(item)
-    return out
-
-
-def _has_auto_search_hint(source_hints: list[str]) -> bool:
-    return any(hint.lower().startswith("search:auto:") for hint in source_hints)
-
-
-def _primary_auto_search_query(source_hints: list[str]) -> str:
-    for hint in source_hints:
-        if hint.lower().startswith("search:auto:"):
-            return _searchable_research_text(hint.split(":", 2)[2])
-    return ""
-
-
-def _social_source_hints(query: str) -> list[str]:
-    compact = _searchable_research_text(query)
-    if not compact:
-        return []
-    return [f"reddit:search:{compact}", f"threads:keyword:{compact}"]
-
-
-def _searchable_research_query(packet: Mapping[str, Any], *, user_query: str = "", fallback: str = "") -> str:
-    return _searchable_research_text(str(user_query or "").strip()) or _searchable_research_text(fallback)
-
-
-def _searchable_research_text(value: str) -> str:
-    return " ".join(str(value or "").split())[:180]
-
-
-def _default_research_query(packet: Mapping[str, Any], *, user_query: str = "") -> str:
-    parts = [
-        str(user_query or ""),
-        str(packet.get("stage") or ""),
-        str(packet.get("card") or ""),
-        str(packet.get("canonical_command") or ""),
-    ]
-    produced = " ".join(str(item) for item in (packet.get("produces") or []))
-    parts.append(produced)
-    query = " ".join(part for part in parts if part).strip()
-    return query or "agent research evidence"
-
-
-def _string_list(value: Any) -> list[str]:
-    if value is None:
-        return []
-    if isinstance(value, str):
-        return [value]
-    if isinstance(value, Mapping):
-        return [str(value)]
-    try:
-        return [str(item) for item in value]
-    except TypeError:
-        return [str(value)]
 
 
 def _resolve_project_path(project: Path, raw_path: str) -> Path:

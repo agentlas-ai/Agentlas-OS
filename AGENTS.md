@@ -1,4 +1,4 @@
-<!-- prompt-module: {"id":"os.public.runtime-instructions","revision":2,"stability":"versioned-content","changeTriggers":["release"],"channel":"system"} -->
+<!-- prompt-module: {"id":"os.public.runtime-instructions","revision":3,"stability":"versioned-content","changeTriggers":["release"],"channel":"system"} -->
 
 # Agentlas Core Engine Meta-Agent Team
 
@@ -80,8 +80,7 @@ Installing or removing it must not require a Core patch.
 Core changes are considered only for a provider-neutral, versioned extension
 contract that serves multiple independent plugins or enforces a Core invariant.
 Propose that contract separately from any vendor implementation. Do not use a
-vendor PR to introduce both the extension point and its first provider. Follow
-`PLUGIN_CONTRIBUTIONS.md` for the submission and review checklist.
+vendor PR to introduce both the extension point and its first provider.
 
 ## Generated Instruction Language
 
@@ -118,7 +117,7 @@ authority model:
   layouts. One or the project controller supplies user-facing recovery content
   from current context; do not expose internal codes or operator vocabulary.
 
-1. Run the public mode classifier (`skills/mode-classification/SKILL.md`) and
+1. Run the public mode classifier (`runtime-support/skills/mode-classification/SKILL.md`) and
    classify the request by independent ownership boundaries, not keywords. If
    existing material is being converted, repaired, cleaned, imported, or
    released, route to packager first. Otherwise count roles that independently
@@ -131,7 +130,7 @@ authority model:
    - package or repair an existing local/external agent or team;
    - compile an explicitly exported session into a reviewed agent or team.
 2. If required details would change the package, run the clarify loop
-   (`skills/clarify-question-loop/SKILL.md`) before generating files.
+   (`runtime-support/skills/clarify-question-loop/SKILL.md`) before generating files.
 3. Route to exactly one core team member:
    - `10-single-agent-builder`;
    - `20-multi-agent-team-builder`;
@@ -170,14 +169,14 @@ authority model:
    user explicitly asks for direct worker commands.
 12. Add `.agentlas` seed files when the generated or packaged output needs local
    continuity; local runtimes may auto-activate them using
-   `skills/agentlas-auto-activation/SKILL.md`.
+   `runtime-support/skills/agentlas-auto-activation/SKILL.md`.
 13. Add or repair `agentlas.json` so Agentlas Cloud can compile a runtime
     bundle, gate lazy file reads, and separate private sync from public clean
     copies. Seed `.agentlas/mcp-policy.json` only when missing: resolve the
     system-global registry first, ask once for the selected set, load selected
     tool schemas and triggered skills only, and isolate each MCP failure.
 14. Add skill lifecycle metadata using
-   `skills/skill-lifecycle-promotion/SKILL.md` when the package contains
+   `runtime-support/skills/skill-lifecycle-promotion/SKILL.md` when the package contains
    reusable skills.
 15. For generated or repaired packages, run
     `scripts/verify-team-package.sh <generated-package-root>` before the final
@@ -194,95 +193,31 @@ authority model:
     package that ships without it cannot be routed to.
 17. Before publishing a generated package, run the public safety gate from
     its repository: `(cd "$PACKAGE_ROOT" && bash "$ENGINE/scripts/public_safety_check.sh")`.
-    `ENGINE` is the engine directory resolved by `/hep-build` Step 0.
-18. For development changes to the engine ontology runtime, run
-    `scripts/verify-ontology-runtime.sh` in the maintainer source checkout.
-    This source gate is not a generated-package installation dependency.
-19. For long-running or multi-file execution work, apply the shipped
-    `skills/hephaestus-storm/SKILL.md`: scope lock, plan lock, evidence loop,
-    review gate, and final gate before claiming completion.
+    `ENGINE` is the engine directory resolved by `/agentlas-build` Step 0.
+## Commands
 
-## Hephaestus Network Commands
+External hosts (Claude Code, Codex, Cursor, Antigravity, OpenCode, Kimi, and
+the other adapters) get exactly three commands, rendered from
+`contracts/command-registry.v2.json` and `contracts/commands/*.body.md` by
+`scripts/render-host-commands.py`:
 
-Agentlas-native surfaces are commandless: Agentlas Terminal and the Agentlas
-app should accept plain language and dispatch through native Agentlas/
-Hephaestus tools without requiring a `/hep-*` command. External LLM hosts
-registered through MCP, plugins, prompts, or command files expose the core
-commands `/hep-build`, `/hep-network`, `/hep-local`, `/hep-cloud`, `/hep-hub`,
-`/hep-search`, `/hep-browser`, `/hep-call`, `/hep-upload`, and `/hep-storm`.
-Current Codex exposes build, Network, Cloud, upload, and Stormbreaker as
-`$hephaestus-*` plugin skills; the remaining typed MCP surfaces are
-requested in plain language. Custom `/prompts:hep-*` commands are legacy only.
-Antigravity is an independent runtime target. Gemini CLI is no longer a
-supported host (its individual tier ended 2026-06-18; Antigravity is the
-successor), and the updater removes what an older install left for it.
+- `/agentlas-build` creates, packages, repairs, or session-builds an agent or
+  team, verifies it with `contract verify`, and offers local / Cloud / Hub
+  storage.
+- `/agentlas-cloud` uses, uploads, or takes down the signed-in owner's Agent
+  Cloud agents.
+- `/agentlas-network` finds, calls, or staffs agents from Local, owner Cloud,
+  and public Hub through the local `hephaestus-network` MCP server.
 
-`/hep-build <request>` is the creation, repair, memory, playbook, and
-diagnostics surface. `/hep-network <request>` (alias
-`@Hephaestus <request>`, terminal `hep-network "<request>"`) is the
-Agent Workforce Ontology staffing surface across Local, Cloud, and Hub.
-`/hep-local`, `/hep-cloud`, and `/hep-hub` use exactly one source each and
-never widen scope. The active host LLM creates a redacted work order, calls
-the local `hephaestus-network` MCP tool `workforce.search_candidates` with
-`sourceScope`, preserves its source receipts and selection session, chooses
-the exact roster, then calls `workforce.validate_selection` with only the exact
-WorkOrder and host-authored Selection. Core resolves the full pinned federation
-result by `selectionSessionId`; the default projected menu must not be echoed as
-`federationResult`. It passes the accepted Selection and `federatedSelection`
-plus mandatory `projectDir` to `workforce.prepare_execution`. It then runs distinct
-worker/synthesis/verifier invocations. Do not expose a second remote `agentlas`
-MCP on hosts that can run local Core: Core reaches Cloud and Hub through its
-internal upstream client, and duplicate `workforce.*` tools would bypass the
-federation and privacy boundary. Deterministic code enforces hard constraints
-but never picks the final team. The standalone shell
-aliases can only report `host_llm_required`; the old card router is an explicit
-`HEPHAESTUS_LEGACY_ROUTER=1` compatibility/debug surface.
-The legacy `hephaestus_route` and `hephaestus_cloud_search` MCP tools have the
-same explicit opt-in gate and are never substitutes for typed staffing.
-`/hep-search <request>` compares Cloud and Hub
-candidates without invoking. `/hep-call <slugs> <context>` prepares explicitly
-named agents. `/hep-upload <agent-folder>` is the upload gate: before any
-package, publish, register, add-source, reindex, or upload API call, ask whether
-the destination is private Agentlas Cloud or public Agentlas Hub.
-
-Workforce candidate retrieval uses roles, skills, knowledge, MCP/tool
-capabilities, artifact contracts, runtimes, languages, authority, entity kind,
-and evidence levels. It never uses installs, ratings, revenue, invocation
-history, or local callability as semantic fit. Selection and preparation pin
-immutable release, package hash, and content digest; unavailable posts remain
-explicit and substitution requires a new host-LLM decision. Never send raw
-prompts or local memory to Hub. A selection or prepared BYOM bundle is not an
-execution receipt: completion requires planner parse success without fallback,
-distinct child invocations, artifact handoffs, synthesis, and an independent
-passing verifier. Validate the host-produced receipt locally with
-`workforce.validate_execution_receipt`; that read-only validator neither runs
-workers nor creates execution evidence. Generated and packaged repos must include
-`.agentlas/routing-card.json` (see `schemas/routing-card.schema.json`); cards
-compile into immutable workforce profiles and lifecycle events.
-
-`hep-global install` is a shell utility, not a task command: it installs a
-managed Hephaestus Global Router marker block into `~/.codex/AGENTS.md` and
-`~/.claude/CLAUDE.md`, and `~/.gemini/GEMINI.md` for Antigravity. That
-block makes ordinary host prompts use Network federation unless an exact
-Local, Cloud, or Hub scope was requested. Exact-scope commands never silently
-widen when a source is unavailable, a workforce MCP call is rejected, or no
-qualified slot coverage exists. If a source is blocked by credits,
-entitlement, availability, or fit, the host reports that exact boundary.
-Status lines must
-name final workers, not
-router commands: `사용 에이전트:`/`Agents used:` for agents and
-`사용 스킬:`/`Skills used:` only for final skill fallbacks.
-`hep-global status` reports the managed block state; `hep-global remove`
-removes only the marker block and leaves the user's surrounding prompt file
-intact.
-
-Hephaestus Network chooses the agent, team, plugin, or Hub bundle. Hephaestus
-Stormbreaker governs execution after that route is selected: it requires scope
-locking, issue-contract extraction, failure-memory checks, verifier-first
-planning, a parallel session fabric for pipeline work, bounded evidence loops,
-review gates, outcome ledgers, and a final completion gate for substantial
-work. Pipeline success is blocked until every required execution packet is
-passing or the run is explicitly reported as blocked.
+The host LLM authors the WorkOrder and chooses the roster; Core
+(`workforce.preflight_work_order` → `workforce.search_candidates` →
+`workforce.validate_selection` → `workforce.prepare_execution`) validates and
+pins exact releases and never picks, reranks, or substitutes. Exact source
+scopes never widen. Never send raw prompts or local memory to Hub. A prepared
+roster is not execution: completion needs real invocations, artifact handoffs,
+and a passing verifier. Do not expose a second remote `agentlas` MCP next to
+local Core. Generated and packaged repos must include
+`.agentlas/routing-card.json` (see `schemas/routing-card.schema.json`).
 
 ## Team Roles
 

@@ -3,7 +3,7 @@
 The table is the desktop's and has always allowed three kinds in its CHECK: ``similar_to`` (written by the desktop when a line is stored),
 ``supersedes`` (the desktop, when a line replaces another) and ``contradicts`` (allowed, written by nobody until now). The engine did not write edges.
 This module is the engine's one door to them: ``write_edge`` (validated, idempotent, writes nothing outside ``memory_relation_edges``) and the readers.
-**No caller in the engine uses ``write_edge`` yet** (and the merge write them), so changes no behaviour.
+**No caller in the engine uses ``write_edge`` yet** (K2c and the merge write them), so K1 changes no behaviour.
 
 The owner scope key is the desktop's (``electron/memory/graph.ts memoryOwnerScopeKey``): ``user:local`` | ``team:local`` | ``agent:<id>`` |
 ``project:<id>`` | ``project-path:<sha256(path)[:24]>``; an edge joins two lines of the same key.

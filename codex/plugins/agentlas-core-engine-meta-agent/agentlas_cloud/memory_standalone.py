@@ -18,7 +18,7 @@ MAX_TRANSCRIPT_BYTES = 2 * 1024 * 1024
 def capsule(payload: dict[str, Any], host: str, event: str = "SessionStart") -> str | None:
     """Session-start notice of the memory tools; nothing is injected per turn.
 
-    Owner decision 2026-11-03: per-turn recall injection is removed. Recall is
+    per-turn recall injection is removed. Recall is
     done by the model through memory.search / memory.timeline when it needs it,
     and the model records its turn through memory.record instead of printing a
     memory ticket in the reply.
@@ -144,10 +144,10 @@ def _current_texts(payload: dict[str, Any], host: str) -> list[str]:
 
 
 def stop(payload: dict[str, Any], host: str) -> dict[str, Any]:
-    """Record one finished turn (Agentlas 2.0): the host's excerpt of the reply as a turn record, nothing queued, no worker, no model.
+    """Record one finished turn: the host's excerpt of the reply as a turn record, nothing queued, no worker, no model.
 
     Memory worth keeping is written by the model through memory.record. A model that still ends its answer with an old ``## Memory Events`` envelope (a session whose
-    instructions predate') is not discarded: the envelope is cut away, its ``turn_summary`` is the turn record and its candidates go through the ticket receiver."""
+    instructions predate memory tickets) is not discarded: the envelope is cut away, its ``turn_summary`` is the turn record and its candidates go through the ticket receiver."""
     if not feature_enabled("memory-hooks"):
         return {"state": "disabled", "reason": "feature_disabled"}
     from .memory_runtime import hook_identity

@@ -61,7 +61,7 @@ def packet(source: dict[str, Any], originals: list[dict[str, Any]], *,
     if source.get("project_path"):
         data["project_path_hash"] = hashlib.sha256(source["project_path"].encode("utf-8")).hexdigest()
     if source.get("project_path") or source.get("project_ref"):
-        # flaw 9: a folder-bound turn showed "project_ref": null and the model read "no project bound". Say that one is
+        # Audit 46 flaw 9: a folder-bound turn showed "project_ref": null and the model read "no project bound". Say that one is
         # bound (a flag, never the path or the name); an unbound turn's packet is byte-for-byte what it was.
         data["project_bound"] = True
     existing = []
@@ -121,7 +121,7 @@ RETRYABLE = frozenset({
     "memory_origin_invalid", "memory_origin_not_supplied", "memory_origin_revision_invalid", "memory_personal_too_long"})
 # Deferred only because the reply could not be read, the model did not answer, or the store changed under the model's feet; process_format_deferred() runs these again.
 # `memory_format_corrected` is no longer written; it stays so rows held by an earlier build are still retried.
-# (memory B2, D1): a model that exited at once (`memory_model_unavailable`), an empty reply (`memory_model_output_invalid`) and a store that changed while the model was thinking
+# Audit 62 (memory B2, D1): a model that exited at once (`memory_model_unavailable`), an empty reply (`memory_model_output_invalid`) and a store that changed while the model was thinking
 # (`memory_input_revision_changed`) are held work too. They were deferred for good: only a timeout (which ends as `model_output_invalid`) used to be tried again.
 FORMAT_DEFERRED_REASONS = frozenset({"memory_format_corrected", "memory_format_unrecoverable", "model_output_invalid", "memory_model_unavailable", "memory_model_output_invalid", "memory_input_revision_changed"})
 # The model did not answer: the rows held behind it would only fail the same way, so a pass that saw this reason does not run them.
@@ -315,7 +315,7 @@ def _as_new_line(output: dict[str, Any]) -> dict[str, Any]:
 
 
 def classify_decision(output: Any, packet_value: Any, snapshot: dict[str, Any], *, home_state: Any = "home", rules_on: Any = False) -> Any:
-    """ the model's answer is corrected by code BEFORE validation, the duplicate check and the forget-stamp check
+    """the model's answer is corrected by code BEFORE validation, the duplicate check and the forget-stamp check
     (so a text forgotten as one kind cannot return as another): kind corrections, the Personal admission, a resident
     actor's agent_repo line inside a project becoming a project line, a replacement that is not similar enough becoming a
     new line. Never raises except for a too-long Personal line (the existing one retry). With no usable rules the output
@@ -330,7 +330,7 @@ def classify_decision(output: Any, packet_value: Any, snapshot: dict[str, Any], 
     from .memory_scopes import actor_kind, personal_set
     source = snapshot["source"]
     data = (packet_value or {}).get("data") or {}
-    outcome = mc.stage1(rs, scope=scope, kind=kind, confidence=mc.personal_min_confidence(rs),  # the model's confidence no longer decides (')
+    outcome = mc.stage1(rs, scope=scope, kind=kind, confidence=mc.personal_min_confidence(rs),  # the model's confidence no longer decides
                         text=content.strip(), surface="engine-hook", project=bool(source.get("project_ref") or source.get("project_path")),
                         in_project=bool(source.get("in_project")), actor_kind=actor_kind(source.get("actor_id")), owner_spoke=None,
                         home_state=home_state, personal=personal_set(), rules_on=rules_on, personal_conversation=False)
@@ -369,7 +369,7 @@ def classify_decision(output: Any, packet_value: Any, snapshot: dict[str, Any], 
             named_floor = mc.named_containment_min(rs)
             if not close and len(rows) == 1 and fixed.get("action") in ("revise", "supersede") and named_floor is not None:
                 # The model named exactly one line: a revision that adds words ("...; jest is removed") or changes one word of a
-                # short line is still that line ((b)). A merge of several lines keeps the stricter similarity.
+                # short line is still that line. A merge of several lines keeps the stricter similarity.
                 close = containment(rows[0]["content"]) >= named_floor
             if any(r["scope"] != new_scope for r in rows) or not close:
                 fixed = _as_new_line(fixed)

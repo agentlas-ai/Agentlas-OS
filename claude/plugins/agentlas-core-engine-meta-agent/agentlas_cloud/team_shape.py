@@ -388,7 +388,7 @@ def check_team_shape(folder: str | Path) -> dict[str, Any]:
         if not edges:
             fail("missing TEAM requirement: company-blueprint edges")
         # System members (PM Soul / Memory Curator / Policy Gate / eval judge)
-        # are OS-resident builtins now (owner decision 2026-08-08): every
+        # are OS-resident builtins now: every
         # runtime seeds them (`installed_agents` builtin rows) and packages
         # carry only their OUTPUTS (`.agentlas/memory-map.json`,
         # `memory-tickets.jsonl`, soul log). This check previously REQUIRED all

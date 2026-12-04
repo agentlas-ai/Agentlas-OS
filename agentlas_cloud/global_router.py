@@ -15,7 +15,7 @@ _O_BINARY = getattr(os, "O_BINARY", 0)  # Windows: os.open() fds are text mode w
 
 BEGIN = "<!-- HEPHAESTUS:GLOBAL-ROUTER:BEGIN -->"
 END = "<!-- HEPHAESTUS:GLOBAL-ROUTER:END -->"
-VERSION = "global-router.v8"
+VERSION = "global-router.v9"
 
 
 @dataclass(frozen=True)
@@ -32,19 +32,17 @@ class _TargetSpec:
     file: str  # home-relative prompt file
     label: str
     host: str
-    browser_instruction: str
     network_instruction: str
     scope_instruction: str
     call_instruction: str
     host_surface_note: str
 
 
-# Claude Code and Antigravity share the /hep-* slash-command surface verbatim.
-_HEP_SLASH_COMMANDS = {
-    "browser_instruction": "Use `/hep-browser <url-or-query>`",
-    "network_instruction": "Use `/hep-network <request>`",
-    "scope_instruction": "Use `/hep-local`, `/hep-cloud`, or `/hep-hub`",
-    "call_instruction": "Use `/hep-call <agent-slugs> <context>`",
+# Claude Code and Antigravity share the /agentlas-* slash-command surface verbatim.
+_SLASH_COMMANDS = {
+    "network_instruction": "Use `/agentlas-network <request>`",
+    "scope_instruction": "Use `/agentlas-cloud` for owner Cloud; say local-only or Hub-only in the `/agentlas-network` request",
+    "call_instruction": "Use `/agentlas-network <agent-slugs> {context}`",
 }
 
 # One row per supported router target. _router_block, default_targets,
@@ -57,27 +55,20 @@ ROUTER_TARGETS: dict[str, _TargetSpec] = {
         file=".codex/AGENTS.md",
         label="Codex AGENTS.md",
         host="Codex",
-        browser_instruction=(
-            "Ask for Agentlas Browser in plain language; Codex dispatches it through "
-            "the typed MCP surface"
-        ),
-        network_instruction="Use `$hephaestus-network <request>`",
+        network_instruction="Use `$agentlas-network <request>`",
         scope_instruction=(
-            "Use `$hephaestus-cloud <request>` for owner Cloud. Request exact Local "
-            "or public Hub scope in plain language through typed Workforce MCP"
+            "Use `$agentlas-cloud <request>` for owner Cloud; say local-only or Hub-only in the `$agentlas-network` request"
         ),
-        call_instruction=(
-            "Request the exact named Cloud or Hub agents in plain language through typed MCP"
-        ),
+        call_instruction="Use `$agentlas-network <agent-slugs> {context}`",
         host_surface_note="""
-- host: Codex 0.117+ uses installed `$hephaestus-build|network|cloud|upload|storm` skills; Browser, Local, Hub, Search, Call = plain language via typed MCP; `/prompts:hep-*` is legacy (<0.117), do not offer it""",
+- host: Codex uses installed `$agentlas-build|cloud|network` skills; `/prompts:agentlas-*` only on Codex <0.117""",
     ),
     "claude": _TargetSpec(
         file=".claude/CLAUDE.md",
         label="Claude CLAUDE.md",
         host="Claude Code",
         host_surface_note="",
-        **_HEP_SLASH_COMMANDS,
+        **_SLASH_COMMANDS,
     ),
     "antigravity": _TargetSpec(
         file=".gemini/GEMINI.md",
@@ -85,7 +76,7 @@ ROUTER_TARGETS: dict[str, _TargetSpec] = {
         host="Antigravity",
         host_surface_note="""
 - host: Antigravity is an independent runtime target; its instruction file lives in the ~/.gemini config home, install and selection separate""",
-        **_HEP_SLASH_COMMANDS,
+        **_SLASH_COMMANDS,
     ),
 }
 
@@ -228,7 +219,7 @@ privacy: Hub receives redacted requirements, never raw prompts/local files/memor
 refusal: Hub is free with host model/API; insufficient_credits means stale server, no top-up advice. owner_only/no_cloud_package/agent_not_found remain exact. Report the boundary before any different surface. Named remote agent missing means it did not run; never claim a local fallback ran it.
 report: actual workers only, Korean 사용 에이전트 / English Agents used plus short reason; real local skill fallback uses 사용 스킬 / Skills used, never registered-worker claims.
 """},
-        {"id": "purpose.router.workflow.host", "revision": 2, "stability": "configuration", "changeTriggers": ["runtime", "profile"], "text": host_note},
+        {"id": "purpose.router.workflow.host", "revision": 3, "stability": "configuration", "changeTriggers": ["runtime", "profile"], "text": host_note},
     ]) + "\n"
 
 
@@ -242,8 +233,8 @@ def _router_block(target_id: str, workflow_path: Path | None = None) -> str:
     return compose_prompt([
         {"id": "purpose.router.frame", "revision": 1, "stability": "fixed-policy", "changeTriggers": ["release"], "order": -10, "text": BEGIN},
         {"id": "purpose.router.menu", "revision": 2, "stability": "fixed-policy", "changeTriggers": ["release"], "text": "simple question: direct answer\nrunner: ~/.agentlas/runtime/current/bin/hephaestus; preparation ≠ execution"},
-        {"id": "purpose.router.host", "revision": 1, "stability": "configuration", "changeTriggers": ["runtime", "profile", "skill-package"], "text": f"router: {VERSION}; host={spec.host}\nread before staffing: {path} (installed workflow sha256={digest}); native file read. Unreadable => report exact boundary; use local host skills only if Workforce unavailable, never claim registered workers.\nbrowser/render/login: {spec.browser_instruction}\nsubstantial: {spec.network_instruction}; Network=Local+owner Cloud+public Hub"},
-        {"id": "purpose.router.scope.final", "revision": 1, "stability": "final-boundary", "changeTriggers": ["runtime", "profile"], "text": f"exact scope: {spec.scope_instruction}; never widen; named agents: {spec.call_instruction}\n{END}"},
+        {"id": "purpose.router.host", "revision": 2, "stability": "configuration", "changeTriggers": ["runtime", "profile", "skill-package"], "text": f"router: {VERSION}; host={spec.host}\nread before staffing: {path} (installed workflow sha256={digest}); native file read. Unreadable => report exact boundary; use local host skills only if Workforce unavailable, never claim registered workers.\nsubstantial: {spec.network_instruction}; Network=Local+owner Cloud+public Hub"},
+        {"id": "purpose.router.scope.final", "revision": 2, "stability": "final-boundary", "changeTriggers": ["runtime", "profile"], "text": f"exact scope: {spec.scope_instruction}; never widen; named agents: {spec.call_instruction}\n{END}"},
     ]) + "\n"
 
 

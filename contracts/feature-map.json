@@ -110,7 +110,9 @@
           "name": "프로젝트 인제스트",
           "status": "retired",
           "note": "Old product framing (project ingest). The Agentlas-OS pricing label it named was replaced 2026-09-13; the lease is one agent for one day, account-wide.",
-          "allowedIn": ["contracts/feature-map.md"]
+          "allowedIn": [
+            "contracts/feature-map.md"
+          ]
         },
         {
           "name": "인제스트 / Ingest",
@@ -202,7 +204,7 @@
           "kind": "code",
           "path": "electron/store/project-agent-rent.ts",
           "identifier": "listRentAllowedSlugs",
-          "meaning": "Store module; slugs are lowercased so lookups match the lease cache. Explicit user calls (/hep-call, @mention) are NOT gated here."
+          "meaning": "Store module; slugs are lowercased so lookups match the lease cache. Explicit user calls (named calls, @mention) are NOT gated here."
         },
         {
           "repo": "agentlas_desktop",
@@ -354,24 +356,24 @@
     {
       "featureId": "hep-build-pipeline",
       "intent": {
-        "ko": "에이전트 빌드(/hep-build)의 프롬프트 본문은 OS 정본 하나이며, 데스크탑 Build GUI는 같은 바이트를 그대로 싣고 터미널은 설치된 hephaestus 바이너리로 패스스루한다 — 토씨 하나라도 다르면 안 된다(오너 규칙 2026-08-16).",
-        "en": "Agent build (/hep-build) has ONE canonical prompt body in OS; the Desktop Build GUI ships the same bytes verbatim and the terminal passes through to the installed hephaestus binary — not one word may differ (owner rule 2026-08-16)."
+        "ko": "에이전트 빌드(/agentlas-build)의 프롬프트 본문은 OS 정본 하나(contracts/commands/build.body.md)이며, 호스트별 사본은 렌더 스크립트가 만든다. 데스크탑 Build는 렌더된 Claude 플러그인 명령 파일을 그대로 싣는다(오너 규칙 2026-08-16: 토씨 하나라도 다르면 안 된다).",
+        "en": "Agent build (/agentlas-build) has ONE canonical body in OS (contracts/commands/build.body.md); host copies are rendered. The Desktop Build reads the rendered Claude plugin command file verbatim (owner rule 2026-08-16: not one word may differ)."
       },
       "ownerSurface": "Agentlas-OS",
       "surfaces": [
         {
           "repo": "Agentlas-OS",
           "kind": "code",
-          "path": "contracts/commands/hep-build.body.md",
-          "identifier": "# /hep-build",
-          "meaning": "Canonical /hep-build command body every host renders from."
+          "path": "contracts/commands/build.body.md",
+          "identifier": "# /agentlas-build",
+          "meaning": "Canonical /agentlas-build body every host renders from."
         },
         {
           "repo": "agentlas_desktop",
           "kind": "code",
-          "path": "Hephaestus/contracts/commands/hep-build.body.md",
-          "identifier": "# /hep-build",
-          "meaning": "Vendored engine copy of the canonical body that composeBuilderPrompt actually reads at build time."
+          "path": "electron/hephaestus/builder.ts",
+          "identifier": "HEP_BUILD_COMMAND_PATH",
+          "meaning": "Desktop reads the rendered claude/plugins/agentlas-core-engine-meta-agent/commands/<build command>.md from its vendored engine; the path names the command file."
         },
         {
           "repo": "agentlas_desktop",
@@ -379,13 +381,6 @@
           "path": "electron/hephaestus/builder.ts",
           "identifier": "composeBuilderPrompt",
           "meaning": "Desktop Build system-prompt composer; must embed each canonical source verbatim for all three modes."
-        },
-        {
-          "repo": "agentlas_desktop",
-          "kind": "gate",
-          "path": "scripts/hep-build-parity.mjs",
-          "identifier": "composeBuilderPrompt",
-          "meaning": "Byte-parity gate (npm run parity:hep-build): builds the real Desktop prompt and asserts each canonical source appears verbatim; $ARGUMENTS is substituted, never deleted."
         },
         {
           "repo": "agentlas_terminal",
@@ -406,59 +401,38 @@
     {
       "featureId": "command-bodies",
       "intent": {
-        "ko": "hep-* 명령 본문은 OS contracts/commands/*.body.md 가 유일 정본이고, 133개 별칭과 런타임별 포맷(9-10종)은 렌더 스크립트가 매니페스트에서 파생한다 — 손 사본은 곧 드리프트다(hep-* 10 런타임 드리프트 사고).",
-        "en": "hep-* command bodies have a single canonical source in OS contracts/commands/*.body.md; the 133 aliases and per-runtime formats are derived by render scripts from the manifest — any hand copy is drift (the hep-* ten-runtime drift incident)."
+        "ko": "공개 명령은 agentlas-build/cloud/network 3개다. 이름은 contracts/command-registry.v2.json 의 commandPrefix+verb 한 곳에서 정하고, 본문은 contracts/commands/*.body.md 가 유일 정본이며 호스트별 파일은 scripts/render-host-commands.py 가 만든다.",
+        "en": "Three public commands (agentlas-build/cloud/network). Names come from commandPrefix+verb in contracts/command-registry.v2.json; bodies live only in contracts/commands/*.body.md; scripts/render-host-commands.py renders every host file."
       },
       "ownerSurface": "Agentlas-OS",
       "surfaces": [
         {
           "repo": "Agentlas-OS",
           "kind": "code",
-          "path": "contracts/commands/hep-network.body.md",
-          "identifier": "# /hep-network",
-          "meaning": "One of the 12 canonical bodies; the file set contracts/commands/*.body.md is the whole universe."
+          "path": "contracts/command-registry.v2.json",
+          "identifier": "commandPrefix",
+          "meaning": "The one place a public command name is decided."
+        },
+        {
+          "repo": "Agentlas-OS",
+          "kind": "code",
+          "path": "contracts/commands/network.body.md",
+          "identifier": "# /agentlas-network",
+          "meaning": "One of the three canonical bodies (build, cloud, network; upload.part.md is shared by build and cloud)."
         },
         {
           "repo": "Agentlas-OS",
           "kind": "code",
           "path": "scripts/render-host-commands.py",
           "identifier": ".body.md",
-          "meaning": "Renders each canonical body into every host command format; true host differences are file format and args token only."
-        },
-        {
-          "repo": "Agentlas-OS",
-          "kind": "code",
-          "path": "scripts/render-command-aliases.py",
-          "identifier": "command-alias-manifest.json",
-          "meaning": "Renders the alias redirect files across runtimes from the manifest; aliases never carry their own body."
-        },
-        {
-          "repo": "Agentlas-OS",
-          "kind": "code",
-          "path": "schemas/command-alias-manifest.json",
-          "identifier": "canonicalVerbs",
-          "meaning": "Generator config: canonical verbs plus runtime targets; derives everything else live from the sibling canonical hep-<verb> file."
+          "meaning": "Renders each body into every host format and removes retired command files; --check is the drift gate."
         },
         {
           "repo": "Agentlas-OS",
           "kind": "gate",
-          "path": "scripts/verify-global-command-contract.sh",
-          "identifier": "required_files",
-          "meaning": "Contract gate over the rendered command surface."
-        },
-        {
-          "repo": "agentlas_desktop",
-          "kind": "code",
-          "path": "Hephaestus/contracts/commands/hep-network.body.md",
-          "identifier": "# /hep-network",
-          "meaning": "Vendored engine copy of the canonical bodies shipped inside Desktop."
-        },
-        {
-          "repo": "agentlas_terminal",
-          "kind": "code",
-          "path": "engine/ui/commands-catalog.cjs",
-          "identifier": "hep-network",
-          "meaning": "Terminal command catalog listing the hep-* aliases it exposes; names must track the canonical verbs."
+          "path": "scripts/verify.sh",
+          "identifier": "render-host-commands.py --check",
+          "meaning": "Smoke entry point that runs the drift check."
         }
       ],
       "aliases": [],
@@ -477,7 +451,7 @@
           "kind": "code",
           "path": "agentlas_cloud/upload.py",
           "identifier": "publish_agent",
-          "meaning": "OS/CLI publisher (hep-upload path)."
+          "meaning": "OS/CLI publisher (`hephaestus upload`, reached from /agentlas-build and /agentlas-cloud)."
         },
         {
           "repo": "agentlas_desktop",

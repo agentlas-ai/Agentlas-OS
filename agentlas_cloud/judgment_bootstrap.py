@@ -4,7 +4,7 @@ The engine itself stays BYOC: it never hardcodes a model and never calls one on
 its own. But a host that owns a connected runtime (Agentlas Desktop / Terminal,
 or any MCP harness) can OPT IN by exporting ``AGENTLAS_JUDGE_RUNTIME`` before it
 spawns this runtime. When that env is present and reachable, the judged sites
-(pipeline stages, research loadout, content-guard adjudication, package scan,
+(pipeline stages, content-guard adjudication, package scan,
 privacy) decide by MEANING through the host's own model. When it is absent or
 unreachable, ``set_judgment_runner`` is left unset and every judged site returns
 its labeled "no connected model" outcome — never a silent keyword verdict.
@@ -84,7 +84,7 @@ def loopback_aware_opener(url: str, *handlers: Any) -> urllib.request.OpenerDire
     urllib reads the system proxy (on Windows the registry Internet Settings) and its
     ``<local>`` bypass only covers names without a dot. Treat loopback IP addresses
     as local endpoints on every OS, so
-    loopback URLs get ``ProxyHandler({})`` (the research/policy.py pinned-opener pattern);
+    loopback URLs get ``ProxyHandler({})``;
     every other URL keeps urllib's default proxy handling unchanged.
     """
     if _is_loopback_url(url):

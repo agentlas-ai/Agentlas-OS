@@ -29,7 +29,7 @@ from typing import Any
 PLACEHOLDER_RE = re.compile(r"\{\{[A-Za-z0-9_]+\}\}")
 CONTRACT_FILENAME = "package-contract.json"
 # Personal roots: the absolute prefixes that name one person's machine. What is
-# private is the root, never a word inside it (owner decision 2026-10-06): a
+# private is the root, never a word inside it: a
 # volume or user name stays legal everywhere else in the text, and only a path
 # that starts at one of these roots is rewritten or blocked. `/Volumes/<disk>`
 # was missing, so an external-drive path shipped inside a published team.
@@ -639,7 +639,7 @@ def materialize_declared_command_adapters(workspace: Path, slug: str = "") -> di
 def project_a2a_card(workspace: Path) -> dict[str, Any] | None:
     """Derive the A2A (Agent2Agent v1.0.1) card from agent-card.json + routing-card.json.
 
-    Owner decision 2026-08-08 (R1): A2A/ never carries a hand-authored primary —
+    A2A/ never carries a hand-authored primary —
     a second identity file drifts from the real one exactly like every other
     duplicated-identity incident in this codebase. Returns None (nothing honest
     to project yet) until agent-card.json is actually filled, so a fresh
@@ -664,7 +664,7 @@ def project_a2a_card(workspace: Path) -> dict[str, Any] | None:
         except (OSError, ValueError):
             routing_card = {}
 
-    # R5: the identity anchor is the immutable agentId, never the mutable slug —
+    # the identity anchor is the immutable agentId, never the mutable slug —
     # a rename must not orphan an external A2A reference. agentlas.json mints
     # agentId at first local build (runtime.run_setup_wizard), so it is usually
     # present; when it is not yet, say so explicitly instead of guessing a URL.
@@ -794,7 +794,7 @@ def project_permissions_policy(workspace: Path) -> str | None:
 
 def project_memory_upgrade_hook(workspace: Path) -> str | None:
     """hooks/memory-upgrade.yaml — declares (never implements) the memory
-    lifecycle this package expects. Owner decision 2026-08-08 (#9): policy and
+    lifecycle this package expects. Policy and
     judge logic belong only to the OS-resident system agents (the always-on
     curator, the host PreToolUse hook); a team/single package that authored its
     own enforcement here would duplicate that layer."""
@@ -1089,7 +1089,8 @@ def _verify_skill_shape(workspace: Path, artifact: dict[str, Any]) -> dict[str, 
     """Verify the package's skills — one folder per skill, named by the folder.
 
     WHY this exists: a skill's name IS its directory name
-    (``<host>/skills/<name>/SKILL.md``), but nothing in the contract said so.
+    (``skills/<name>/SKILL.md``; older packages keep host copies such as
+    ``.claude/skills/<name>/SKILL.md``, which are still read), but nothing in the contract said so.
     Measured 2026-08-26: `agentlas.json.skills` matched the folders only
     because the build agent happened to keep them in sync by hand, while the
     same package's routing card advertised six entirely different skill ids,
@@ -1103,7 +1104,7 @@ def _verify_skill_shape(workspace: Path, artifact: dict[str, Any]) -> dict[str, 
     if not manifests and artifact.get("required", True):
         problems.append(
             "no skills: an agent declares its capabilities as "
-            "<host>/skills/<skill-name>/SKILL.md, one folder per skill"
+            "skills/<skill-name>/SKILL.md, one folder per skill"
         )
     for slug, relative in manifests:
         target = workspace / relative
@@ -1632,7 +1633,7 @@ def verify(folder: str | Path, mode: str = "single", root: str | Path | None = N
             "warnings": [],
             **path_error,
         }
-    # Owner decision 2026-08-08 (R1): the A2A projection regenerates on every
+    # the A2A projection regenerates on every
     # build/verify, not only at publish. Refresh every derived artifact before
     # reading artifacts so this same verify() call sees its own output — each
     # generator is a no-op (writes nothing) until its sources are filled.

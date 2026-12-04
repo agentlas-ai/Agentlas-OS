@@ -1,11 +1,11 @@
-"""Agentlas 2.0: ``recall-v2``, one recall rule for every surface (ruleset 1.9.0). Pure functions: no store, no model, no clock.
+"""``recall-v2``, one recall rule for every surface (ruleset 1.9.0). Pure functions: no store, no model, no clock.
 
-Ruleset 1.9.0 ('): the fusion is the desktop's own rule, a calibrated late fusion (desktop electron/memory/local-embedding.ts
+Ruleset 1.9.0: the fusion is the desktop's own rule, a calibrated late fusion (desktop electron/memory/local-embedding.ts
 rankHybridLocal: ``lexical + 0.05 x (vector - floor)``), not reciprocal rank fusion; ties break on the two-column wording
 (origin_class, certainty), then the newer line, then the id; contradiction picking is gone (a corrected or replaced line is not a
 candidate); a line replaced because it was WRONG (``corrected``) is never shown, not even as a "was" note.
 
-This is the engine's reference for contracts/test-vectors/memory-recall-v2-vectors.json. Nothing calls it yet: the engine hook and
+This is the engine's reference recall. Nothing calls it yet: the engine hook and
 tool and the desktop will, and both must give the SAME lines in the SAME order on the shared vectors. Embeddings are
 not computed here: a vector score per line is GIVEN by the caller (the cosine of int8-quantised model2vec vectors), so two
 implementations with slightly different embeddings still score, break ties and cut identically.
@@ -31,15 +31,15 @@ ALGORITHM = "recall-v2"
 QUERY_USER_MAX = 2000
 QUERY_USER_HEAD = 1000
 QUERY_USER_TAIL = 1000
-# Audit: the old rule kept the FIRST 2,000 characters, so a question written after a long paste (a log, a diff) was not in the query and
+# Audit EV1 (2026-11-13): the old rule kept the FIRST 2,000 characters, so a question written after a long paste (a log, a diff) was not in the query and
 # a wrong line was recalled (6,057-character prompt, question at the end: not found). A text longer than QUERY_USER_MAX keeps its first 1,000 and its last
 # 1,000 characters, joined by a newline (a token never spans the cut: a CJK run ends at a newline). Why 1,000/1,000: people put the ask first or last; a
-# question in the middle 1,000-2,000 of a long prompt, which the old rule found, is no longer in the query (measured: evidence/ev1-engine/query_ht.json).
+# question in the middle 1,000-2,000 of a long prompt, which the old rule found, is no longer in the query (measured).
 # When it is reached: only for a text over 2,000 characters; a shorter text is untouched, byte for byte.
 QUERY_SUMMARY_MAX = 360
 # EK4: the project's name is no longer part of the query (the previous summary is): measured on the EK3 set, 24 follow-ups, it adds nothing (R@8 0.958 -> 0.958, MRR 0.938 -> 0.904) and the
 # desktop does not append it. The three surfaces build one query.
-# The five values below are NOT measured choices (-11-13; evidence/set-values-audit/engine/sens40_result.json). The desktop's numbers were carried over.
+# The five values below are NOT measured choices (2026-11-13). The desktop's numbers were carried over.
 # The 40-pair evaluation does not tell them apart: moving VECTOR_FLOOR 0 -> 0.40, VECTOR_FLOOR_CJK 0 -> 0.20 or VECTOR_RELATIVE_FLOOR 0 -> 1.0 changes R@8 of not one
 # pair (0.925 every time). RESIDUAL_WEIGHT is the only one that moves anything (0.2 gives R@8 0.95 / MRR 0.91) and n=40 is too few to change it. "Basis: none"
 # until the evaluation set is widened (Japanese, Chinese, paraphrase, long lines, several kinds, a real distribution of near-miss lines); do not retune before.

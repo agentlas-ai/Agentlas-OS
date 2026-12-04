@@ -77,8 +77,8 @@
   ],
   "entrypoints": {
     "agent": "AGENTS.md",
-    "canonical_command": "/hep-build",
-    "terminal": "bin/hephaestus hep-build"
+    "canonical_command": "/agentlas-build",
+    "terminal": "bin/hephaestus build"
   },
   "id": "local/hephaestus-meta-agent",
   "known_failure_cases": [

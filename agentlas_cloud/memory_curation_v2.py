@@ -1,11 +1,10 @@
-"""Agentlas 2.0: the ticket receiver (memory write v2). Pure functions: no model, store, clock or file IO.
+"""the ticket receiver (memory write v2). Pure functions: no model, store, clock or file IO.
 
 A ticket is one memory write that the model doing the work makes itself: add a line, rewrite one shown line, condense several shown
-lines into one, or remove a shown line. This module is the engine's reference for contracts/test-vectors/memory-ticket-v2-vectors.json:
+lines into one, or remove a shown line. This module is the engine's reference receiver:
 ``receive_tickets(raw, host)`` takes the tool call (1-5 tickets) and the host's FACTS (which conversation, who wrote the turn, whether
 a project is bound, what the owner wrote, whether tools or attachments put text in the turn, a verification receipt, the lines the
-model could see) and answers, per ticket, whether it is saved and what exactly would be written. Nothing calls it yet: the desktop
-('), the engine writer (') and the server (TA1') will, and the desktop and web ports must give the SAME answers on the shared
+model could see) and answers, per ticket, whether it is saved and what exactly would be written. Nothing calls it yet: the desktop, the engine writer and the server (TA1') will, and the desktop and web ports must give the SAME answers on the shared
 vectors. The tables below equal ``ticket.*`` in system-agents/curator-ruleset.json (a test pins that).
 
 Rules that never change:
@@ -488,7 +487,7 @@ def _receive_one(raw: Any, host: dict[str, Any], batch: dict[tuple, int]) -> dic
             raise _Stop("refused", "not_said")
         if origin != "user" and _rule_hit(en or text or "", ("imperative",)):
             raise _Stop("refused", "not_said")
-        # a guess about the person is not a fact about the person (owner reference case 3,' ruling): a Personal identity or fact line
+        # a guess about the person is not a fact about the person : a Personal identity or fact line
         # whose origin is inferred is refused; "what the person did not say" is the same closed word as an instruction they did not say
         if final == "user_identity" and kind in PERSONAL_FACT_KINDS and origin == "inferred":
             raise _Stop("refused", "not_said")
@@ -628,7 +627,7 @@ def receive_tickets(raw: Any, host: dict[str, Any] | None = None) -> dict[str, A
     """Receive one memory_ticket call. Never raises.
 
     raw: the tool input ({"tickets": [...]}, a bare list or one ticket, or a text that holds one of them).
-    host: {conversation, turn_source, project_bound, owner_text, outside_text, tools_ran, receipt, visible}; see ROUTES and.
+    host: {conversation, turn_source, project_bound, owner_text, outside_text, tools_ran, receipt, visible}; see ROUTES.
     Returns {schema, items, answers, counts, unreadable}; items[i] is {status: ok | refused | invalid, result, why, ask_owner, scope, kind,
     store, line, targets, merge_into, same_as_ticket, fixes}. Each ticket is received alone: a wrong one is dropped alone and counted."""
     facts = _host(host)
@@ -663,7 +662,7 @@ def receive_tickets(raw: Any, host: dict[str, Any] | None = None) -> dict[str, A
     return {"schema": RECEIPT_SCHEMA, "items": items, "answers": [_answer(i) for i in items], "counts": counts, "unreadable": unreadable}
 
 
-# ---------------------------------------------------------------- the input of a gathering call (kept from nothing reads it yet)
+# ---------------------------------------------------------------- the input of a gathering call (kept from K2a: nothing reads it yet)
 
 _INPUT_CAPS = {"request": 600, "summary": 360, "extract": 400}
 RELATED_MAX = 8

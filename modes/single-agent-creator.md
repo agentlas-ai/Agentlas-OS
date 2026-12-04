@@ -20,7 +20,7 @@ separate single-agent packages rather than one degenerate team.
 
 - `AGENTS.md` as the canonical cross-runtime entry point.
 - `.agents/<agent-id>/agent.md` for the worker contract.
-- `.agents/skills/<skill-id>/SKILL.md` for reusable capabilities.
+- `skills/<skill-id>/SKILL.md` for reusable capabilities, one copy only; do not copy skills into `.claude/`, `.agents/`, `.codex/` or `.gemini/` folders.
 - `docs/builder-interview.md` from the pre-generation interview.
 - `docs/research-sources.md` with official/GitHub/academic or professional
   sources and design implications.

@@ -1,4 +1,4 @@
-"""A project folder's own identity (Agentlas 2.0, N-B06).
+"""A project folder's own identity.
 
 ``projectId`` in ``.agentlas/memory-map.json`` comes from the folder NAME, so ``clientA/app`` and ``clientB/app`` share
 it and cannot be a key. A newly seeded marker also carries ``projectUid`` (a UUID). Nothing else is added to the marker:
@@ -10,7 +10,7 @@ copied with its marker therefore keeps the same uid (it is treated as the same p
 * marker with ``projectUid`` -> that uid;
 * no marker, an old marker without the field, or unreadable -> ``path:`` + sha256 of the real path (old markers are not rewritten).
 
-Kept without a caller yet on purpose: (the project memory store) and (code map / context map) take their
+Kept without a caller yet on purpose: the project memory store and the code map / context map take their
 store key from this function, so the key rule has exactly one definition.
 """
 
@@ -35,7 +35,7 @@ _PATH_MAX = 1024
 
 
 def canonical_spelling(real: str, platform: str | None = None) -> str:
-    """The spelling of an already resolved folder path that the disk keeps, so that one folder is one hash whatever the person typed.
+    """The spelling of an already resolved folder path that the disk keeps (Agentlas 2.0 EK4), so that one folder is one hash whatever the person typed.
 
     The desktop hashes ``realpath.native`` (Node), which is the disk's own spelling; Python's ``realpath`` keeps the letters it was given, so a folder
     typed ``/users/me/documents/Proj`` on a case-insensitive disk was another project to the engine. macOS: the kernel names the open folder

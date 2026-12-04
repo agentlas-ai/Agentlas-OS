@@ -1,6 +1,6 @@
 """Owner-local turn intake and continuation capsules, independent of Electron.
 
-Hooks only record turns (Agentlas 2.0); what is worth keeping is written by the model through memory.record (memory_ticket_write). Operations an older
+Hooks only record turns; what is worth keeping is written by the model through memory.record (memory_ticket_write). Operations an older
 engine queued are still processed by a connected host's no-tools model runner; absence of a runner is deferred, never a rule-derived admission. Remote and package authorities are not migrated.
 """
 from __future__ import annotations
@@ -344,14 +344,14 @@ def _refuse_real_root(db_file: str | os.PathLike | None, code: str) -> None:
 
 
 def assert_write_root_isolated(db_file: str | os.PathLike | None = None) -> None:
-    """Refuse a write to the owner's real memory from inside a test run (incident: an engine test that isolated
+    """Refuse a write to the owner's real memory from inside a test run (incident 2026-11-13: an engine test that isolated
     only ``AGENTLAS_ONE_DIR`` wrote its own session into the real store on every run, and later changed its structure).
 
     Applies only when ``PYTEST_CURRENT_TEST`` is set (pytest sets it; no hook, CLI, MCP server or Desktop run has it) and the root that results is
     the account's real ``~/.agentlas/memory``. A test that names another root, or moves ``HOME``/``AGENTLAS_HOME`` to a folder of its own, is not touched.
-    Agentlas 2.0: naming the real root in ``AGENTLAS_MEMORY_ROOT`` is no longer an exemption. A shell that the desktop app started carries that variable (and
+    naming the real root in ``AGENTLAS_MEMORY_ROOT`` is no longer an exemption. A shell that the desktop app started carries that variable (and
     the owner namespace and the binding file) into everything it runs, so a test or a hook run there with only ``HOME`` moved still reached the owner's real
-    memory (the incident of the' brief); a test never has a reason to name the real root.
+    memory; a test never has a reason to name the real root.
     This is the one place that decides it; every write open of the store, the sub-stores and the root folder calls it.
     ``db_file`` (given by a caller that holds one connection and no root) narrows it to a file inside the real root."""
     _refuse_real_root(db_file, "memory_test_real_root_write_refused")
@@ -373,7 +373,7 @@ def owner_binding(*, create: bool = False) -> str | None:
     explicit = os.environ.get("AGENTLAS_MEMORY_OWNER_NAMESPACE", "").strip()
     if explicit:
         return _safe_id(explicit)
-    # Owner decision 2026-11-03: memory belongs to this machine, not to a
+    # memory belongs to this machine, not to a
     # signed-in account. A saved Agentlas credential no longer blocks the
     # device store; Desktop's default profile already uses the same identity.
     root = memory_io_root()
@@ -461,7 +461,7 @@ class MemoryRuntime:
         if timeout is None:
             timeout = DEFAULT_BUSY_TIMEOUT_SECONDS
         from .memory_owner_binding import BindingConnection, assert_host_binding
-        self._model_answered = False  # set once the model returned a reply for any row in this worker's run (E-1)
+        self._model_answered = False  # set once the model returned a reply for any row in this worker's run
         self.owner = _safe_id(owner_namespace)
         assert_host_binding(self.owner, memory_root())
         if initialize:
@@ -542,7 +542,7 @@ class MemoryRuntime:
                 self.close()
                 raise ValueError("memory_owner_mismatch")
             self.db.commit()
-            # Agentlas 2.0 a store made before the new columns gets them once (marked in its meta; a locked file is left for the next open).
+            # a store made before the new columns gets them once (marked in its meta; a locked file is left for the next open).
             from . import memory_stores
             memory_stores.ensure_k1_columns(self.db)
 
@@ -588,7 +588,7 @@ class MemoryRuntime:
     def enqueue(self, *, actor_id: str, context_key: str, source_ref: str,
                 source_revision: int, summary: str, project_ref: str | None = None, project_path: str | None = None, observations: list[dict[str, Any]] | None = None,
                 update_checkpoint: bool = True, in_project: bool | None = None, ledger_only: bool = False) -> dict[str, Any]:
-        """Queue one observed turn for curation, or (``ledger_only``, Agentlas 2.0) only record it: a turn record (the ticket and its episode, the host's
+        """Queue one observed turn for curation, or (``ledger_only``) only record it: a turn record (the ticket and its episode, the host's
         excerpt of the turn) and the continuation checkpoint, with NO operation row, no source registration and nothing for a worker to do. The turn record is
         read by the continuation capsule and by recall of "what was done recently"; it is removed after 30 days when it left no memory (``first_run_steps.housekeep``)."""
         actor, context, source = map(_safe_id, (actor_id, context_key, source_ref))
@@ -709,7 +709,7 @@ class MemoryRuntime:
             raise
 
     def _stamp_turn_project(self, operation: str, bound_path: str | None) -> None:
-        """Name the folder a hook turn was worked in on its turn record: the existing ``project_path_hash`` column of the turn's ticket and episode
+        """Name the folder a hook turn was worked in on its turn record (Agentlas 2.0 EK3): the existing ``project_path_hash`` column of the turn's ticket and episode
         (sha256 of the resolved folder, the same value the reader compares in ``memory_recall._allowed`` and the project forget finds hook turns by), so the resting-time
         gathering can tell which project a turn belongs to and count the projects that confirmed a tip. Only the hash is stored, never the path. A folder the reader refuses
         as a project (the home folder, a filesystem root) is not stamped. Inside the caller's transaction; a store whose tables lack the column is left as it was."""
@@ -749,20 +749,20 @@ class MemoryRuntime:
         rules = memory_classify.active()
         # the forget-stamp and duplicate checks follow the CORRECTED kind, so every stored kind that stands for it counts.
         kinds = _json(memory_classify.equivalent_kinds(rules, scope, proposal["kind"]))
-        # (4): a forget stamp holds for the text whatever kind it was stamped with and whether or not one trailing
+        # Audit 46 (4): a forget stamp holds for the text whatever kind it was stamped with and whether or not one trailing
         # punctuation character differs. The stored stamp is a hash of the normalised text and is not rewritten, so the
         # offered text is looked up in each of its trailing forms. Without usable rules: as before (kind and exact hash).
         forms = _json([_content_hash(item) for item in memory_classify.forget_forms(proposal["content"], rules)]) if rules is not None else _json([content_hash])
         layout = memory_stores.layout_of(db)
         if str(actor).startswith("hub:"):
-            # Owner a borrowed Hub agent keeps no memory in any store, whatever the layout (nothing reads a
+            # a borrowed Hub agent keeps no memory in any store, whatever the layout (nothing reads a
             # central ``hub:`` row either). The turn goes on; the marker says why.
             return {"action": "defer", "written": 0, "reason": "hub_agent_keeps_no_memory"}
         authority = ("project-path:" + _hash(project_path) if project_path else "project-id:" + project) if scope == "project" else "agent:" + actor if scope == "agent_repo" else "shared"
         authorities = ["agent:" + alias for alias in memory_actor_ids(actor)] if scope == "agent_repo" else [authority]
         owner_keys = [_hash("agentlas-memory-owner-v1\0" + scope + "\0" + item) for item in authorities]
-        #': a forget stamp holds for the OWNER it was made for (the agent, the project, Personal) in every layout. It used to hold for the whole account once memory lived in several stores
-        # (N-B09): the same words offered by another agent, another project or Personal were refused because someone else had forgotten them.
+        # a forget stamp holds for the OWNER it was made for (the agent, the project, Personal) in every layout. It used to hold for the whole account once memory lived in several stores
+        #: the same words offered by another agent, another project or Personal were refused because someone else had forgotten them.
         revoked = db.execute("SELECT 1 FROM memory_revocations WHERE owner_key IN (SELECT value FROM json_each(?)) AND (?=0 OR memory_kind IN (SELECT value FROM json_each(?))) AND content_hash IN (SELECT value FROM json_each(?))", (_json(owner_keys), 0 if rules is not None else 1, kinds, forms)).fetchone()
         if revoked:
             return {"action": "defer", "written": 0, "reason": "memory_content_revoked"}
@@ -818,7 +818,7 @@ class MemoryRuntime:
     @staticmethod
     def _store_full(conn: sqlite3.Connection, rules: dict[str, Any] | None, scope: str, actor: str, project_scope: str | None,
                     path_scope: str | None, source: dict[str, Any]) -> str | None:
-        """ ceiling: the refusal reason when this store already holds the ruleset's number of live lines of the scope
+        """The ceiling: the refusal reason when this store already holds the ruleset's number of live lines of the scope
         (an agent's or a project's own count), else None. Counted once, right before a new line is written, inside the write
         transaction. A line that replaces an older one is always allowed; code never retires a line to make room."""
         from . import memory_classify
@@ -835,7 +835,7 @@ class MemoryRuntime:
         """The number of live lines the ceiling of ``_store_full`` counts for this store (the counting rule is documented there; ``one_pack`` asks it to see how many lines still fit).
         ``exclude_ids``: lines with these ids are left out of the count (``one_pack`` leaves out the lines of the bundle it is merging, which it counts itself)."""
         from . import memory_classify
-        # What counts (flaw 1): a live line written on or after the ruleset's countsFrom, not a legacy One overlay line,
+        # What counts: a live line written on or after the ruleset's countsFrom, not a legacy One overlay line,
         # not a disabled one. A store that already held more than its ceiling when the rules began is therefore never refused for
         # that (the code never retires a line, so such a store could not come under the number again).
         since = memory_classify.ceiling_counts_from(rules)
@@ -854,7 +854,7 @@ class MemoryRuntime:
                 row = conn.execute(base + "m.scope='project' AND m.project_id IS NULL AND m.project_path IS NULL", (since, since, *extra)).fetchone()
             else:
                 # The same project is the one with the same id OR the same folder: the desktop's count (``liveLinesFor``). An engine line often has only the folder, a desktop line the id and the folder;
-                # counting them apart let the CLI keep writing where the app is told the store is full (memory B5).
+                # counting them apart let the CLI keep writing where the app is told the store is full.
                 row = conn.execute(base + "m.scope='project' AND ((m.project_id IS NOT NULL AND m.project_id=?) OR (m.project_path IS NOT NULL AND m.project_path=?))",
                                    (since, since, *extra, project_scope, path_scope)).fetchone()
         else:
@@ -1258,7 +1258,7 @@ class MemoryRuntime:
                 started=datetime.fromisoformat(fresh[2].replace('Z','+00:00'))
                 if (now-started).total_seconds()<120:
                     self.db.commit();return {'operation_id':operation_id,'action':'defer','reason':'operation_busy','written':0}
-                # A worker died with this row (memory B1). Each takeover is counted in the receipt so a row that keeps killing its worker is let go after TAKEOVER_LIMIT.
+                # A worker died with this row. Each takeover is counted in the receipt so a row that keeps killing its worker is let go after TAKEOVER_LIMIT.
                 carried['takeovers']=int(prior_receipt.get('takeovers') or 0)+1
             self.db.execute("UPDATE memory_operations SET state='processing',receipt_json=?,updated_at=? WHERE operation_id=?",(_json({**carried,'lease_id':lease,**({'pending_decision':saved} if saved else {})}),now.isoformat(),operation_id))
             self._register_operation_source(operation_id);self.db.commit()
@@ -1275,7 +1275,7 @@ class MemoryRuntime:
                 # host snapshot, not treated as another model invocation.
                 decision=validate_pending(saved,snapshot,_safe_summary);reused=True
             elif _is_hub(snapshot):
-                # Owner a borrowed Hub agent keeps no memory, and no model is called for it.
+                # a borrowed Hub agent keeps no memory, and no model is called for it.
                 decision={'action':'defer','reason':'hub_agent_keeps_no_memory'}
             else:
                 if not _memory_enabled():
@@ -1377,7 +1377,7 @@ class MemoryRuntime:
                     if state=='deferred' and receipt['reason'] in FORMAT_DEFERRED_REASONS:
                         # Only an unreadable reply uses up an attempt. A dead network or provider (model_output_invalid with no
                         # format_error) must not: that row is simply tried again once the model answers.
-                        # E-1: when the model answered other rows in this run and not this one, the row is the fault and the try counts (three, then let go).
+                        # Audit 63 E-1: when the model answered other rows in this run and not this one, the row is the fault and the try counts (three, then let go).
                         # A model that answered nothing counts against no row; the row waits longer each time instead (model_misses / retry_after).
                         silent=receipt['reason'] in MODEL_NOT_ANSWERING
                         row_fault=silent and self._model_answered
@@ -1419,7 +1419,7 @@ class MemoryRuntime:
         self.db.execute(f"PRAGMA busy_timeout={int(max(QUEUE_CHECK_WAIT_SECONDS * 1000, previous))}")
         try:
             # Also a row a worker left in 'processing' and never came back to (killed, slept, shut down): the worker holds the curator lock while it works, so a row whose last
-            # touch is older than STALE_PROCESSING_SECONDS has no one working on it (memory B1). ``process`` takes it over and counts the takeover.
+            # touch is older than STALE_PROCESSING_SECONDS has no one working on it. ``process`` takes it over and counts the takeover.
             stale = (datetime.now(timezone.utc) - timedelta(seconds=STALE_PROCESSING_SECONDS)).isoformat()
             for (operation_id,) in self.db.execute("SELECT operation_id FROM memory_operations WHERE owner_namespace=? AND (state='queued' OR (state='processing' AND updated_at<? "
                                                    "AND CASE WHEN json_valid(receipt_json) THEN COALESCE(json_extract(receipt_json,'$.takeovers'),0) END<? "
@@ -1515,7 +1515,7 @@ _HOST_ACTORS = (("claude", "claude"), ("codex", "codex"), ("antigravity", "antig
 
 
 def host_actor_id(host: str | None) -> str:
-    """Memory is One-independent (owner decision 2026-11-03): attribute turns to the runtime."""
+    """Memory is One-independent: attribute turns to the runtime."""
     explicit = os.environ.get("AGENTLAS_MEMORY_ACTOR_ID")
     if explicit:
         return explicit
@@ -1528,7 +1528,7 @@ def readable_agent_ids(actor: str | None) -> list[str]:
     """The agent ids whose ``agent_repo`` lines an actor reads: its own (a One actor reads both One ids), and none for a borrowed
     Hub agent, which keeps no memory and reads none. The ONE definition: the turn-start hook (``read_hook_longterm``)
     and the ``memory.*`` tools (``memory_recall``) both ask it, so a line one reads the other reads and a line one hides the other hides
-    (Agentlas 2.0; before it the tools filtered nothing by agent)."""
+    (before it the tools filtered nothing by agent)."""
     if str(actor).startswith("hub:"):
         return []
     return [item for item in memory_actor_ids(actor) if item]
@@ -1557,7 +1557,7 @@ _PATH_FIELDS = ("cwd", "workspaceRoot", "workspace_root", "project_dir", "direct
 def hook_project_binding(payload: dict[str, Any]) -> tuple[str | None, bool]:
     """The project path a hook turn is bound to, found the way the reading side finds it: the hook's folder
     (``memory_hook._resolve_cwd``: cwd, workspaceRoot, ...) and its nearest enclosing project root; the root when there is one.
-    Agentlas 2.0 with no project state anywhere above, the nearest project boundary (a repository or manifest root; the same walk) is the project, so a session started in
+    Agentlas 2.0 EK4: with no project state anywhere above, the nearest project boundary (a repository or manifest root; the same walk) is the project, so a session started in
     ``<repo>/src/deep`` binds ``<repo>`` as the desktop's project does; the folder itself only when there is no boundary either. ``in_project`` says a root with project state
     was found (a boundary does not say so). A payload that names no folder at all binds nothing, as before. Never raises."""
     try:
@@ -1579,7 +1579,7 @@ def hook_project_binding(payload: dict[str, Any]) -> tuple[str | None, bool]:
 
 def queue_hook_summary(payload: dict[str, Any], host: str, summary: str | None, source_revision: int,
                        observations: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-    """No production caller since Agentlas 2.0 (the Stop hook calls ``record_hook_turn``; nothing is queued for a worker any more). Kept for operations that an older
+    """No production caller since memory writes became tickets (the Stop hook calls ``record_hook_turn``; nothing is queued for a worker any more). Kept for operations that an older
     engine queued and for the tests that pin the draining of them. Queue one observed turn summary. The memory file can be locked for a moment (the one-time VACUUM that follows a
     memory move holds it for about a second at 200 000 rows): the write is tried again once with the longer wait the
     Windows engine always uses, and if the file is still locked the answer is ``busy`` instead of an error. The next
@@ -1645,9 +1645,9 @@ LEGACY_QUEUE_RETIRE_BATCH = 200
 
 
 def retire_legacy_queue(runtime: "MemoryRuntime", *, now: float | None = None, limit: int = LEGACY_QUEUE_RETIRE_BATCH) -> int:
-    """Close the operations that an older engine queued for curation and that nothing will finish (Agentlas 2.0).
+    """Close the operations that an older engine queued for curation and that nothing will finish.
 
-    Since' nothing queues a turn and nothing starts a curation worker (the Stop hook records a turn, the model writes through memory.record), so an operation
+    Since memory writes became tickets nothing queues a turn and nothing starts a curation worker (the Stop hook records a turn, the model writes through memory.record), so an operation
     still ``queued``, ``deferred`` or ``processing`` after ``LEGACY_QUEUE_RETIRE_DAYS`` days will never be taken by anyone. It is closed as ``completed`` with a receipt
     that says why (``queue_retired``), its observed text (``payload_json``, a copy of what the turn record already holds) is emptied and its ticket is marked
     completed, so the 30-day removal of turn records that left no memory (``first_run_steps.housekeep``) takes the rest. One cheap EXISTS decides; at most ``limit`` rows
@@ -1674,7 +1674,7 @@ def retire_legacy_queue(runtime: "MemoryRuntime", *, now: float | None = None, l
 
 
 def record_hook_turn(payload: dict[str, Any], host: str, summary: str | None, source_revision: int = 1) -> dict[str, Any]:
-    """Record one finished turn (Agentlas 2.0): the host's excerpt of the reply as a turn record plus the continuation checkpoint. Nothing is queued
+    """Record one finished turn: the host's excerpt of the reply as a turn record plus the continuation checkpoint. Nothing is queued
     and no worker is started; what is worth keeping is written by the model through ``memory.record`` (``memory_ticket_write``). The memory file can be
     locked for a moment (the one-time VACUUM that follows a memory move holds it for about a second at 200 000 rows): the write is tried again once
     with the longer wait the Windows engine always uses, and if the file is still locked the answer is ``busy`` instead of an error. Nothing raises
@@ -1743,7 +1743,7 @@ def read_hook_recall(payload: dict[str, Any], host: str, project_path: str | Non
                      previous_summary: str | None = None) -> dict[str, Any]:
     """What the turn-start hook recalls for this turn: ``{"lines": [{id, kind, line}], "recent": [{id, line}], "mode", "always"}``.
 
-    Agentlas 2.0 the hook asks the same contract and the same reader as the ``memory.search`` tool (``memory_recall.hook_recall``): the
+    the hook asks the same contract and the same reader as the ``memory.search`` tool (``memory_recall.hook_recall``): the
     owner's Personal preference lines first, then the lines that answer the prompt in the recall-v2 order (the newest 8 with no prompt), and
     the turn records of other conversations as their own layer. Before it the hook read the newest 16 lines of its own query and ranked nothing.
     A borrowed Hub agent keeps no memory and reads none: the reader rules inside ``_Session`` leave its agent lines out."""
@@ -1789,7 +1789,7 @@ def read_hook_capsule(payload: dict[str, Any], host: str) -> str | None:
 
 
 STALE_PROCESSING_SECONDS = 120  # a row left 'processing' this long has no worker (``process`` takes it over after the same time)
-# E-1. A model that answers nothing is nobody's row's fault: nothing is counted, but the held rows are not sent to it again at once. Each miss doubles the wait
+# Audit 63 E-1. A model that answers nothing is nobody's row's fault: nothing is counted, but the held rows are not sent to it again at once. Each miss doubles the wait
 # (base, cap); an answer from the model in the same curation cancels the wait. The state is two keys in the held row's own receipt (``model_misses``, ``retry_after``):
 # read by process_format_deferred, rewritten by the next finish of that row, gone with the row; no table, no timer.
 MODEL_BACKOFF_BASE_SECONDS = 600
@@ -1800,7 +1800,7 @@ def _model_backoff_seconds(misses: int) -> int:
     return min(MODEL_BACKOFF_BASE_SECONDS * 2 ** min(max(int(misses), 1) - 1, 12), MODEL_BACKOFF_CAP_SECONDS)
 
 
-TAKEOVER_LIMIT = 3  # a row taken over this many times without finishing is left alone: it kills its worker (memory B1)
+TAKEOVER_LIMIT = 3  # a row taken over this many times without finishing is left alone: it kills its worker
 QUEUE_CHECK_WAIT_SECONDS = 5.0  # how long the worker's look at the queue waits for a locked file before it counts as failed
 QUEUE_CHECK_TRIES = 2  # looks per check; the second one comes after the lock was let go
 
@@ -1824,7 +1824,7 @@ def run_curation(runtime: "MemoryRuntime", operation_id: str, model: Callable[[d
     go of the lock, so an operation queued between its last look and the release is picked up by it (or by the next
     worker). No timer and no polling: a worker exists only while there is something for it to do."""
     from .memory_curation_decisions import MODEL_NOT_ANSWERING
-    runner = model  # no model of this host: an old queued row is held (deferred), never admitted by a rule (Agentlas 2.0: the rule runner was the evidence door)
+    runner = model  # no model of this host: an old queued row is held (deferred), never admitted by a rule (the rule runner was the evidence door)
     seen = {operation_id}
     first: dict[str, Any] | None = None
     while True:
@@ -1835,7 +1835,7 @@ def run_curation(runtime: "MemoryRuntime", operation_id: str, model: Callable[[d
                 try:
                     first = runtime.process(operation_id, runner)
                     if first.get("reason") not in MODEL_NOT_ANSWERING:
-                        # Held work: a reply that could not be read, a model that did not answer, a store that changed under the model (memory B2, D1); the rule curator holds only the last.
+                        # Held work: a reply that could not be read, a model that did not answer, a store that changed under the model; the rule curator holds only the last.
                         # A model that just failed to answer is not asked again for older rows. process_format_deferred
                         # swallows per-row failures itself.
                         runtime.process_format_deferred(runner, skip=operation_id, reasons=None if model else frozenset({"memory_input_revision_changed"}))

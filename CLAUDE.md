@@ -4,8 +4,8 @@
 > **Asked to install this repo, not to work on it?** This file is the
 > contributor constitution and will not help you. Read the install block at the
 > top of [README.md](README.md): it points at
-> `scripts/install-all-runtimes.sh`, which writes only under `~/.agentlas`,
-> `~/.local/bin`, and this host's own plugin/command-adapter directories.
+> `scripts/install-all-runtimes.sh`, which writes under `~/.agentlas` and, when
+> Codex is installed, adds the link `~/.codex/skills/agentlas-os-core`.
 
 
 This file adapts the Agentlas Core Engine Meta-Agent Team for Claude Code.
@@ -13,7 +13,6 @@ This file adapts the Agentlas Core Engine Meta-Agent Team for Claude Code.
 
 ## Public Release Boundary
 
-The `Public Release Allowlist (Hard Rule)` in `AGENTS.md` is mandatory.
 For public GitHub work, stage only end-user install/runtime files and public
 README/LICENSE/CHANGELOG material. Never stage internal docs, research,
 benchmarks, tests or fixtures, logs/results, signing or credential material,
@@ -24,16 +23,16 @@ staged archive, not the dirty working tree.
 
 1. Read `AGENTS.md`.
 2. Read `.agentlas/mode-map.json`.
-3. Use `skills/mode-classification/SKILL.md` to choose the mode.
+3. Use `runtime-support/skills/mode-classification/SKILL.md` to choose the mode.
 4. If missing details would change files, adapters, or public/private boundary,
-   use `skills/clarify-question-loop/SKILL.md`.
+   use `runtime-support/skills/clarify-question-loop/SKILL.md`.
 5. Route to one core team member:
    - `agents/10-single-agent-builder/agent.md`;
    - `agents/20-multi-agent-team-builder/agent.md`;
    - `agents/30-agentlas-packager/agent.md`;
    - `agents/40-session-agent-builder/agent.md`.
 6. Load only matching `skills/*/SKILL.md`.
-7. Use `skills/agentlas-auto-activation/SKILL.md` when local project
+7. Use `runtime-support/skills/agentlas-auto-activation/SKILL.md` when local project
    continuity or `.agentlas` activation is part of the output.
 8. Keep runtime-specific files as adapters over the canonical core.
 9. Use `.agentlas/global-commands.json` to create and report the generated
@@ -41,7 +40,6 @@ staged archive, not the dirty working tree.
 
 ## Use When
 
-- `/meta-agent`
 - single agent builder
 - agent team builder
 - package an existing local or external agent
@@ -51,7 +49,7 @@ staged archive, not the dirty working tree.
 
 ## Verification
 
-Resolve `ENGINE` using `/hep-build` Step 0 and set `PACKAGE_ROOT` to the
+Resolve `ENGINE` using `/agentlas-build` Step 0 and set `PACKAGE_ROOT` to the
 generated agent repository. Run:
 
 ```bash

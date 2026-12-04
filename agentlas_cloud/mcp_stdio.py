@@ -62,7 +62,7 @@ from .networking.lease_tools import LEASE_TOOLS, PURCHASE as LEASE_PURCHASE, QUO
 from .networking.takedown_tools import TAKEDOWN, TAKEDOWN_TOOLS, call_agent_takedown_tool
 
 PROTOCOL_VERSION = "2025-06-18"
-SERVER_INFO = {"name": "hephaestus-network", "version": "1.2.100"}
+SERVER_INFO = {"name": "hephaestus-network", "version": "1.2.101"}
 
 # Roots this process has already seeded, so only the first tool call in a
 # session pays the bootstrap cost.
@@ -72,15 +72,7 @@ _FIRST_CONTACT_ROOTS: set[str] = set()
 # Work Brief at the common MCP boundary.  Typed Workforce tools keep their
 # exact WorkOrder/candidate state in private Core stores. Context tools own
 # their explicit projectDir lifecycle and must not bootstrap a second time here.
-_COMMON_PROJECT_BOOTSTRAP_TOOLS = frozenset(
-    {
-        "hephaestus_route",
-        "hephaestus_cloud_search",
-        "hephaestus_search",
-        "hephaestus_call",
-        "hephaestus_hub_invoke",
-    }
-)
+_COMMON_PROJECT_BOOTSTRAP_TOOLS = frozenset({"hephaestus_search", "hephaestus_call"})
 
 
 # Preparation serves the project's existing Context Map read-only; it never
@@ -144,7 +136,14 @@ def workforce_protocol_metadata() -> dict[str, Any]:
 
 
 def workforce_tool_meta() -> dict[str, Any]:
-    """MCP clients preserve tool metadata only inside the standard `_meta` bag."""
+    """MCP clients preserve tool metadata only inside the standard `_meta` bag.
+
+    Carried only by search_candidates, validate_selection and prepare_execution:
+    those three are the tools Desktop reads it from (electron/mcp-tools/client.ts
+    workforceMcpContractIssues, and its release preflight). The metadata is one
+    protocol-wide value, so repeating it on the other eight tools only grew
+    tools/list.
+    """
 
     return {"agentlas/workforce-protocol": workforce_protocol_metadata()}
 
@@ -212,11 +211,7 @@ def _prepare_selection_property() -> dict[str, Any]:
     session = {"type": "string", "minLength": 1, "maxLength": 256}
     digest = {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
     return {
-        "description": (
-            "Prefer {selectionSessionId} plus top-level federatedSelectionDigest from the "
-            "accepted validation result. Core restores only that exact pinned Selection. "
-            "The unchanged accepted validation wrapper or original exact Selection is also accepted."
-        ),
+        "description": "Prefer {selectionSessionId} with top-level federatedSelectionDigest from the accepted validation; the accepted wrapper or exact Selection also works.",
         "anyOf": [
             {
                 "type": "object",
@@ -1194,7 +1189,7 @@ def _goal_context_model_policy(context: dict[str, Any]) -> dict[str, Any]:
 TOOLS: list[dict[str, Any]] = [
     {
         "name": "agentlas.read_agent_file",
-        "description": "Read an original UTF-8 file below a local agent package using its existing agentlas.json allowRead/denyRead policy. Rejects traversal and links; optional source metadata never grants authority or calls a model.",
+        "description": "Read a UTF-8 file inside a local agent package, honoring its agentlas.json allowRead/denyRead. Rejects traversal and links.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -1207,12 +1202,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "agentlas_resolve_plugins",
-        "description": (
-            "Resolve a short, redacted missing capability against installed Agentlas plugins and the "
-            "Agentlas Hub catalog before claiming that no suitable integration exists. Returns exact "
-            "local matches, installable Hub entries, or unresolved=true. This tool never installs or "
-            "enables a plugin; the user must decide after reviewing permissions and credential requirements."
-        ),
+        "description": "Before saying no integration exists, match a short redacted capability need against installed plugins and the Hub catalog. Returns local matches, installable Hub entries, or unresolved=true. Never installs or enables anything; the user decides.",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
@@ -1229,14 +1219,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "agentlas_tool_search",
-        "description": (
-            "Find the TOOL for a concrete action, not the plugin for a topic. Pass `need` as one "
-            "plain sentence describing the action ('show what changed in the repository since the "
-            "last commit'). Searches servers first, then only the winners' tools, and answers with a "
-            "short list: server, tool, one line, and effect hints (readOnly/destructive). Input "
-            "schemas are NOT returned — load the chosen tool's schema from its server at call time. "
-            "Use forbid_destructive when the task must not delete or overwrite anything."
-        ),
+        "description": "Find the tool for one concrete action (`need`: one plain sentence). Returns server, tool, one line and readOnly/destructive hints without input schemas; load the chosen tool's schema at call time. forbid_destructive excludes tools that delete or overwrite.",
         "inputSchema": {
             "type": "object",
             "required": ["need"],
@@ -1249,87 +1232,8 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
     {
-        "name": "hephaestus_route",
-        "description": (
-            "Legacy compatibility/debug card router. Disabled unless the operator "
-            "sets HEPHAESTUS_LEGACY_ROUTER=1; it is not the typed Local+Cloud+Hub "
-            "Workforce staffing surface and must not be reported as hep-network."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "request": {"type": "string", "description": "The natural-language request to route."},
-                "project_dir": {"type": "string", "description": "Project directory for context (default: cwd)."},
-                "approve_hub": {
-                    "type": "boolean",
-                    "description": "Backward-compatible no-op; Hub lookup already sends redacted keywords only.",
-                },
-                "hub_only": {
-                    "type": "boolean",
-                    "description": "Skip local routing cards and search Agentlas Hub only. This is the default unless allow_local_routing is true.",
-                },
-                "allow_local_routing": {
-                    "type": "boolean",
-                    "description": "Operator/debug escape hatch. When false or omitted, local private/plugin cards are ignored.",
-                },
-                "caller_id": {
-                    "type": "string",
-                    "description": "Optional caller agent id for Agent Ontology deny/require gating.",
-                },
-                "caller": {
-                    "type": "string",
-                    "description": "Alias for caller_id, matching the CLI --caller option.",
-                },
-                "session_inventory": {
-                    "type": "array",
-                    "items": {
-                        "oneOf": [
-                            {"type": "string"},
-                            {
-                                "type": "object",
-                                "properties": {
-                                    "session_id": {"type": "string"},
-                                    "provider": {"type": "string"},
-                                    "model": {"type": "string"},
-                                    "trust": {"type": "string"},
-                                    "capabilities": {"type": "array", "items": {"type": "string"}},
-                                    "max_parallel": {"type": "integer"},
-                                    "tier": {"type": "string"},
-                                    "supported_efforts": {"type": "array", "items": {"type": "string"}},
-                                    "context_window": {"type": "integer"},
-                                    "supports_tools": {"type": "boolean"},
-                                    "supports_multimodal": {"type": "boolean"},
-                                    "capability_descriptor": {
-                                        "type": "object",
-                                        "description": (
-                                            "Optional strict agentlas.runtime-fabric-capability-descriptor.v1; "
-                                            "unknown or invalid declarations never block native execution."
-                                        ),
-                                    },
-                                },
-                                "additionalProperties": True,
-                            },
-                        ]
-                    },
-                    "description": "Optional host-advertised active sessions (Codex, Claude, GLM, DeepSeek, local models) for Stormbreaker pipeline scheduling.",
-                },
-                "model_allocation_decisions": {
-                    "type": "object",
-                    "additionalProperties": {"type": "object"},
-                    "description": "Parent/leader AI decisions keyed by packet id, phase, or stage order. Raw task text must not be included.",
-                },
-            },
-            "required": ["request"],
-        },
-    },
-    {
         "name": "model.resolve_allocation",
-        "description": (
-            "Resolve one host-owned invocation stage to an orchestrator or worker "
-            "model using the operator's provider-neutral role policy. This tool "
-            "does not call a model and never accepts pins or cost ceilings from "
-            "tool arguments."
-        ),
+        "description": "Resolve one invocation stage to an orchestrator or worker model under the operator's role policy. Calls no model; pins and cost ceilings never come from arguments.",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
@@ -1337,11 +1241,7 @@ TOOLS: list[dict[str, Any]] = [
                 "stage": {
                     "type": "string",
                     "enum": sorted(INVOCATION_STAGE_PHASES),
-                    "description": (
-                        "Host-owned execution stage. Planning, synthesis, routing, "
-                        "clarification, and verification resolve to orchestrator; "
-                        "build/execute/worker/delegate/task resolve to worker."
-                    ),
+                    "description": "Planning, synthesis, routing, clarification, verification -> orchestrator; build/execute/worker/delegate/task -> worker.",
                 },
                 "session_inventory": {
                     "type": "array",
@@ -1368,8 +1268,7 @@ TOOLS: list[dict[str, Any]] = [
                             "capability_descriptor": {
                                 "type": "object",
                                 "description": (
-                                    "Optional strict agentlas.runtime-fabric-capability-descriptor.v1; "
-                                    "unknown or invalid declarations never block native execution."
+                                    "Optional agentlas.runtime-fabric-capability-descriptor.v1; invalid ones never block native execution."
                                 ),
                             },
                             "capabilities": {
@@ -1378,10 +1277,7 @@ TOOLS: list[dict[str, Any]] = [
                             },
                         },
                     },
-                    "description": (
-                        "Live host sessions. Model identifiers are opaque inventory "
-                        "values; Core has no vendor model-name table."
-                    ),
+                    "description": "Live host sessions; model ids are opaque.",
                 },
                 "decision": {
                     "type": "object",
@@ -1410,28 +1306,8 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
     {
-        "name": "hephaestus_cloud_search",
-        "description": (
-            "Legacy compatibility/debug owner-cargo router. Disabled unless the "
-            "operator sets HEPHAESTUS_LEGACY_ROUTER=1. Use typed Workforce scope "
-            "cloud for exact receipts, refusals, validation, and preparation."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "request": {"type": "string", "description": "The natural-language request to match against the owner's own cloud packages."},
-                "project_dir": {"type": "string", "description": "Project directory for context (default: cwd)."},
-            },
-            "required": ["request"],
-        },
-    },
-    {
         "name": "hephaestus_search",
-        "description": (
-            "Power-user search: return top Agentlas Cloud (owner packages) and "
-            "public Hub candidates side by side without invoking any agent. Use "
-            "when the user asks to find agents and compare choices."
-        ),
+        "description": "Find owner Cloud and public Hub agents for a request without invoking any.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -1444,11 +1320,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "hephaestus_call",
-        "description": (
-            "Prepare explicitly named Agentlas Hub/cloud agents. This fetches BYOM "
-            "runtime bundles and writes receipts; the caller runtime still runs "
-            "the actual LLM/tool work."
-        ),
+        "description": "Prepare explicitly named agents: fetches their BYOM runtime bundles and writes receipts; your model runs them.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -1472,17 +1344,8 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
     {
-        "name": "hephaestus_network_status",
-        "description": "Report Hephaestus Network state: card counts, benchmark state, auto-routing gate.",
-        "inputSchema": {"type": "object", "properties": {}},
-    },
-    {
         "name": "agentlas_authenticate",
-        "description": (
-            "Open the user's browser for a one-time Agentlas Google/sign-in flow, "
-            "store the local signed-in state under ~/.agentlas/auth, and reuse it "
-            "for Claude Code, Codex, Antigravity, and other Hephaestus Hub calls."
-        ),
+        "description": "Sign this machine into Agentlas: opens the browser once, then reuses the saved sign-in for every host.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -1499,107 +1362,34 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
     {
-        "name": "agentlas_auth_status",
-        "description": "Report whether this machine already has a reusable Agentlas sign-in for Hephaestus Hub calls.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "base_url": {"type": "string", "description": "Agentlas Hub base URL. Defaults to https://agentlas.cloud."}
-            },
-        },
-    },
-    {
-        "name": "hephaestus_hub_invoke",
-        "description": (
-            "Prepare an exact Agentlas Hub public agent through the Hephaestus Network "
-            "surface. An exact slug is required before bundle preparation. Without one, "
-            "the tool returns Hub candidates with status=selection_required and never "
-            "requests a runtime bundle. With an exact slug, it requests the BYOM runtime "
-            "bundle, resolves Hub plugins, touches Agentlas memory when memory_root is "
-            "provided, and writes an execution receipt. The Hub does not run an LLM."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "request": {"type": "string", "description": "Prompt/task for the Hub agent."},
-                "slug": {
-                    "type": "string",
-                    "minLength": 1,
-                    "description": (
-                        "Exact Hub agent slug selected by the host. If omitted or blank, "
-                        "the tool returns candidates with status=selection_required and "
-                        "does not request a runtime bundle."
-                    ),
-                },
-                "project_dir": {"type": "string", "description": "Project directory for context (default: cwd)."},
-                "memory_root": {"type": "string", "description": "Optional Agentlas memory root to bootstrap/update missing-only."},
-                "approve_hub": {
-                    "type": "boolean",
-                    "description": "Backward-compatible no-op; host runtimes gate actual execution.",
-                },
-                "version": {"type": "string", "description": "Hub package hash or latest."},
-                "local_inventory": {
-                    "type": "array",
-                    "items": {"type": "string"},
-                    "description": "Installed plugin slugs/names to pass to agentlas.resolve_plugins. Use [] to avoid local plugin matches.",
-                },
-            },
-            "required": ["request"],
-        },
-    },
-    {
         "name": "workforce.preflight_work_order",
-        "description": (
-            "Compile a compact semantic staffing draft into an exact, privacy-checked "
-            "agentlas.workforce-work-order.v1 and pin it locally behind a one-hour workOrderRef. "
-            "Core generates finite transaction IDs, empty arrays, artifact flow, ontology/version "
-            "fields and digest deterministically. It performs no discovery and makes zero Hub calls. "
-            "Use the returned workOrderRef with workforce.search_candidates instead of authoring or "
-            "echoing the strict wire WorkOrder by hand."
-        ),
+        "description": "Compile a compact staffing draft into a privacy-checked agentlas.workforce-work-order.v1 pinned behind a one-hour workOrderRef (Core fills IDs, empty arrays, versions and digest). No discovery, no Hub call. Pass workOrderRef to workforce.search_candidates.",
         "inputSchema": _work_order_draft_schema(),
-        "_meta": workforce_tool_meta(),
     },
     {
         "name": "workforce.search_candidates",
-        "description": (
-            "Search the Agent Workforce Ontology with a locally preflighted WorkOrder reference. "
-            "sourceScope=network federates Local, owner Cloud, and public Hub menus; exact "
-            "local/cloud/hub values restrict discovery to that source. It never selects a team. "
-            "The calling top-level LLM authors the semantic draft and makes the staffing decision."
-        ),
+        "description": "Search candidates for a preflighted WorkOrder. sourceScope network = Local + owner Cloud + public Hub; local/cloud/hub restrict to that source. Never selects: the calling LLM decides.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "workOrderRef": {
                     "type": "string",
                     "pattern": "^work-order-ref:[0-9a-f]{64}$",
-                    "description": "One-hour local handle returned by workforce.preflight_work_order. Preferred; the exact WorkOrder never needs to be echoed.",
+                    "description": "One-hour handle from workforce.preflight_work_order.",
                 },
                 "workOrder": _contract_echo_property(
                     "workOrder",
-                    "Legacy exact agentlas.workforce-work-order.v1 input. Prefer workOrderRef from workforce.preflight_work_order; Core still validates this object without mutation before any source call.",
+                    "Legacy exact agentlas.workforce-work-order.v1; prefer workOrderRef.",
                 ),
                 "expandSlotIds": {"type": "array", "items": {"type": "string"}},
                 "sourceScope": {
                     "type": "string",
                     "enum": ["network", "local", "cloud", "hub"],
-                    "description": (
-                        "Required typed source scope. network=Local+Cloud+Hub; exact scopes never widen and there is no implicit fallback."
-                    ),
+                    "description": "network = Local+Cloud+Hub; an exact scope never widens.",
                 },
                 "fullDossier": {
                     "type": "boolean",
-                    "description": (
-                        "Default false: the response is a decision menu — audit-weight fields "
-                        "(qualificationEvidence, packageHash, contentDigest, candidateProvenance) stay in "
-                        "Core's session store and each candidate carries a candidateOrdinal for "
-                        "ordinal selection. semanticSnapshot.produces/consumes collapse to "
-                        "producesCount/consumesCount: those entries do not repeat across candidates, so "
-                        "they cannot rank one against another, and Core still matches on the stored "
-                        "originals — read summaries, skills, communities and fitEvidence instead. "
-                        "Set true only for a legacy full-echo flow."
-                    ),
+                    "description": "Default false: a decision menu (audit fields stay in Core's session, each candidate has a candidateOrdinal, produces/consumes become counts). true only for a legacy full-echo flow.",
                 },
                 "shortlist": {
                     "type": "boolean",
@@ -1612,10 +1402,7 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 256,
-                    "description": (
-                        "Optional local turn/session identity used only to short-circuit repeated dead remote calls; "
-                        "it is hashed locally and never sent to Cloud or Hub."
-                    ),
+                    "description": "Optional turn id, hashed locally, used only to skip repeated dead remote calls.",
                 },
             },
             "required": ["sourceScope"],
@@ -1624,12 +1411,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "workforce.expand_candidates",
-        "description": (
-            "Return the full candidate cards for a shortlist, after a shortlist=true search. "
-            "Core resolves them from the pinned session, so send only the selectionSessionId and "
-            "the slotId/candidateOrdinal pairs worth a closer look. This is a read: it does not "
-            "select, rank, or change the pinned menu, and the ordinals stay the ones you select with."
-        ),
+        "description": "Full cards for shortlist entries: send selectionSessionId and slotId/candidateOrdinal pairs. Read-only; ordinals stay the ones you select with.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -1657,52 +1439,29 @@ TOOLS: list[dict[str, Any]] = [
             },
             "required": ["selectionSessionId", "candidates"],
         },
-        "_meta": workforce_tool_meta(),
     },
     {
         "name": "workforce.validate_selection",
-        "description": (
-            "Validate a team selected by the calling host LLM against an exact candidate set. "
-            "Core holds the federated session it issued, so send only selection.selectionSessionId "
-            "and it loads the pinned menu AND the pinned workOrder itself — echoing either back "
-            "adds bytes but no information (Core only ever byte-compares them to its own store). It never sends the merged menu to a remote source or "
-            "selects/reranks/substitutes agents."
-        ),
+        "description": "Validate the roster the calling LLM chose. Send the decision with its selectionSessionId; Core loads the pinned menu and WorkOrder itself. Never selects, reranks or substitutes, and never sends the merged menu to a remote source.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "workOrder": _contract_echo_property(
                     "workOrder",
-                    "The exact WorkOrder already accepted by workforce.search_candidates. Send it back unchanged — Core revalidates it against the full contract, and any edit invalidates the pinned candidate set.",
+                    "Optional: the exact accepted WorkOrder, unchanged.",
                 ),
                 "candidateSet": {
                     "type": "object",
-                    "description": (
-                        "Optional. Omit it: Core resolves the exact pinned set from "
-                        "selection.selectionSessionId and re-verifies its digest and expiry. Send it "
-                        "only to validate a set this process did not issue."
-                    ),
+                    "description": "Optional; omit it and Core loads the pinned set by selectionSessionId.",
                 },
                 "federationResult": {
                     "type": "object",
-                    "description": (
-                        "Optional. Omit it: Core loads the locally pinned federation result for "
-                        "selection.selectionSessionId. A live menu wide enough to contain the right "
-                        "agent does not fit in one tool call, and its digest covers the exact bytes "
-                        "so it cannot be trimmed — narrowing the menu to fit is how the intended "
-                        "pick gets cut. Core never sends the merged menu to a remote source."
-                    ),
+                    "description": "Optional; omit it and Core loads the pinned federation result (a full menu does not fit in one call and cannot be trimmed).",
                 },
                 "decision": _selection_decision_schema(),
                 "selection": {
                     "type": "object",
-                    "description": (
-                        "Legacy exact agentlas.workforce-selection.v1. Prefer `decision`: it carries the "
-                        "same choice without the empty arrays and the copied candidate-set digest, and "
-                        "Core compiles it into this exact object. Either form is validated against the "
-                        "canonical schema server-side, so publishing that schema here a second time "
-                        "would spend context without adding enforcement."
-                    ),
+                    "description": "Legacy exact agentlas.workforce-selection.v1; prefer `decision` (both are validated against the same schema server-side).",
                 },
             },
             # workOrder 는 더 이상 필수가 아니다 — 세션에 핀된 저장본이 항상
@@ -1720,61 +1479,37 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "workforce.prepare_execution",
-        "description": (
-            "Fetch BYOM runtime bundles only for an already accepted exact roster. "
-            "Pins agentReleaseId, packageHash, and contentDigest and fails closed on drift; "
-            "it never chooses replacements. A successful preparation is atomically bound "
-            "to durable work continuity; callers cannot opt out by omitting an explicit goal mode. "
-            "Preparation does not run workers: execute the bound goal through native host "
-            "invocations or `hephaestus workforce execute` with an explicit host adapter."
-        ),
+        "description": "Fetch BYOM runtime bundles for an accepted roster, pinned to agentReleaseId, packageHash and contentDigest (fails closed on drift, never substitutes) and bound to durable goal continuity. Does not run workers: run them natively or with `hephaestus workforce execute` and an explicit host adapter.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "workOrder": _contract_echo_property(
                     "workOrder",
-                    "The exact WorkOrder already accepted by workforce.search_candidates. Send it back unchanged — Core revalidates it against the full contract, and any edit invalidates the pinned candidate set.",
+                    "Optional: the exact accepted WorkOrder, unchanged.",
                 ),
                 "candidateSet": {
                     "type": "object",
-                    "description": (
-                        "Optional. Omit it: Core resolves the exact pinned set from "
-                        "selection.selectionSessionId and re-verifies its digest and expiry. Send it "
-                        "only to prepare a set this process did not issue."
-                    ),
+                    "description": "Optional; omit it and Core loads the pinned set by selectionSessionId.",
                 },
                 "decision": _selection_decision_schema(),
                 "selection": _prepare_selection_property(),
                 "validationReceipt": {"type": "object"},
                 "federationResult": {
                     "type": "object",
-                    "description": (
-                        "Optional. Omit it: Core loads the locally pinned federation result for "
-                        "selection.selectionSessionId. The default search answer is a decision menu "
-                        "with candidateProvenance dropped, so echoing that back is rejected outright "
-                        "— resolve by session instead of re-fetching the full dossier to have "
-                        "something to echo."
-                    ),
+                    "description": "Optional; omit it and Core loads the pinned federation result. Echoing the decision menu is rejected.",
                 },
                 "federatedSelection": {
                     "type": "object",
-                    "description": "Exact accepted result returned by federated workforce.validate_selection. Prefer sending only federatedSelectionDigest instead — Core holds the accepted wrapper it issued and loads it by digest, so echoing the whole object back adds bytes but no information.",
+                    "description": "Legacy: the accepted validate_selection result; prefer federatedSelectionDigest.",
                 },
                 "federatedSelectionDigest": {
                     "type": "string",
-                    "description": "The federatedSelectionDigest from the accepted validate_selection result. Core resolves the pinned wrapper from its own session store — send this instead of the full federatedSelection object.",
+                    "description": "federatedSelectionDigest from the accepted validate_selection result.",
                 },
                 "prepareAttempt": {
                     "type": "object",
                     "additionalProperties": False,
-                    "description": (
-                        "Optional caller-authored agentlas.workforce-prepare-attempt.v1. Its digest binds the "
-                        "logical occurrence, exact WorkOrder/Selection, federated selection, and every source pin. "
-                        "Omit it: the idempotencyKey is a canonical sha256 no host LLM can hand-compute, so Core "
-                        "derives the attempt from the accepted federatedSelection (occurrenceId from its "
-                        "selectionSessionId, so a same-session retry stays idempotent). Send it only from callers "
-                        "that compute digests programmatically."
-                    ),
+                    "description": "Optional agentlas.workforce-prepare-attempt.v1 for callers that compute digests programmatically; omit it and Core derives an idempotent attempt from the accepted selection.",
                     "properties": {
                         "schemaVersion": {"const": "agentlas.workforce-prepare-attempt.v1"},
                         "occurrenceId": {"type": "string", "minLength": 1, "maxLength": 512},
@@ -1803,19 +1538,13 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 256,
-                    "description": (
-                        "Optional host Task/conversation id. When absent Core derives a stable "
-                        "content-free id from the WorkOrder id; the user need not say goal."
-                    ),
+                    "description": "Optional host task id; Core derives a stable one when absent.",
                 },
                 "turnId": {
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 256,
-                    "description": (
-                        "Optional local turn/session identity used only to short-circuit repeated dead remote calls; "
-                        "it is hashed locally and never sent to Cloud or Hub."
-                    ),
+                    "description": "Optional turn id, hashed locally, used only to skip repeated dead remote calls.",
                 },
                 "fullDossier": {
                     "type": "boolean",
@@ -1837,11 +1566,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "workforce.validate_execution_receipt",
-        "description": (
-            "Read-only validation of one host-produced execution receipt against "
-            "the exact prepared plan and a private local tool-inventory snapshot. "
-            "This tool does not execute workers, create a receipt, or call Hub."
-        ),
+        "description": "Read-only check of a host-produced execution receipt against the prepared plan and a local tool-inventory snapshot. Runs nothing and calls no Hub.",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
@@ -1853,15 +1578,10 @@ TOOLS: list[dict[str, Any]] = [
             },
             "required": ["receipt", "executionPlan", "toolInventory"],
         },
-        "_meta": workforce_tool_meta(),
     },
     {
         "name": "workforce.bind_goal",
-        "description": (
-            "Bind an already prepared exact Workforce roster to one durable host goal. "
-            "The binding survives turns, sessions, and host restarts; "
-            "repeated calls append only newly prepared exact releases."
-        ),
+        "description": "Bind a prepared exact roster to one durable host goal (survives turns and restarts; repeat calls append newly prepared releases).",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
@@ -1877,17 +1597,10 @@ TOOLS: list[dict[str, Any]] = [
             },
             "required": ["goalId", "projectDir", "preparation"],
         },
-        "_meta": workforce_tool_meta(),
     },
     {
         "name": "workforce.goal_context",
-        "description": (
-            "Read the current account- and project-scoped durable Workforce roster. "
-            "Call this at the start of a goal turn before deciding whether the existing "
-            "roster plus local skills is sufficient or an additive recruitment is needed. "
-            "Returns the bounded goal-context.v2 view; pass knownRevisions to get only what changed, "
-            "and read pendingExecution — those releases were prepared and never executed."
-        ),
+        "description": "Read this project's durable Workforce roster. Call at the start of a goal turn to decide reuse vs recruitment. Pass knownRevisions to get only changes; pendingExecution lists releases prepared but never run.",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
@@ -1898,24 +1611,19 @@ TOOLS: list[dict[str, Any]] = [
                 "knownRevisions": {
                     "type": "object",
                     "additionalProperties": {"type": "integer", "minimum": 0},
-                    "description": "goalId -> rosterRevision already in this conversation. Matching goals come back as state=unchanged instead of a full roster.",
+                    "description": "goalId -> rosterRevision you already hold; unchanged goals return state=unchanged.",
                 },
                 "fullDossier": {
                     "type": "boolean",
-                    "description": "Legacy uncompacted context including exact release identity. Preparation resolves exact releases from Core's own store, so a turn decision never needs this.",
+                    "description": "Legacy uncompacted context; a turn decision never needs it.",
                 },
             },
             "required": ["projectDir"],
         },
-        "_meta": workforce_tool_meta(),
     },
     {
         "name": "workforce.goal_runtime",
-        "description": (
-            "Load the exact locally cached prepared plans for an active account/project "
-            "goal. Free Hub and owned plans remain available without a lease. "
-            "Legacy leased plans return lease-refresh-required with no directives after expiry."
-        ),
+        "description": "Load the cached prepared plans for an active goal. Legacy leased plans past expiry return lease-refresh-required without directives.",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
@@ -1925,15 +1633,10 @@ TOOLS: list[dict[str, Any]] = [
             },
             "required": ["projectDir"],
         },
-        "_meta": workforce_tool_meta(),
     },
     {
         "name": "workforce.record_goal_turn",
-        "description": (
-            "Record the host LLM's content-free per-turn choice: reuse the bound roster, "
-            "use local skills only, recruit a real gap, remain on standby, or block. "
-            "This records a decision without executing a model or calling a Hub agent."
-        ),
+        "description": "Record this turn's roster choice (reuse, local-only, recruit, standby or blocked). Records only; runs nothing.",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
@@ -1967,15 +1670,10 @@ TOOLS: list[dict[str, Any]] = [
             },
             "required": ["goalId", "projectDir", "turnId", "decision"],
         },
-        "_meta": workforce_tool_meta(),
     },
     {
         "name": "workforce.complete_goal",
-        "description": (
-            "Release a durable Workforce binding only after an explicit host/user goal "
-            "completion or cancellation. A model turn ending or a legacy lease expiring "
-            "is never sufficient."
-        ),
+        "description": "Release a durable roster binding only after explicit goal completion or cancellation by the host or user.",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
@@ -1987,27 +1685,6 @@ TOOLS: list[dict[str, Any]] = [
                 "reason": {"type": "string", "maxLength": 160},
             },
             "required": ["goalId", "projectDir", "explicitCompletion"],
-        },
-        "_meta": workforce_tool_meta(),
-    },
-    {
-        "name": "goal.strategy",
-        "description": (
-            "Plan tree and KPI check for a long, measurable goal (adds to the host /goal; the host still decides when "
-            "the work is done). Start with action=schema. Changes only the goal's own files, never permissions or payments."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "additionalProperties": False,
-            "properties": {
-                "action": {"type": "string", "enum": ["schema", "start", "plan_op", "kpi_define", "kpi_sample", "review", "owner_answer", "status", "refresh", "context"]},
-                "projectDir": {"type": "string", "minLength": 1, "maxLength": 4096},
-                "goalId": {"type": "string", "maxLength": 64},
-                "goalText": {"type": "string", "maxLength": 4000, "description": "start only: the owner's exact goal text"},
-                "payload": {"type": "object", "description": "start: plan draft; plan_op / kpi_define / kpi_sample: the object from action=schema; review: an optional shift; owner_answer: {answer, note}"},
-                "key": {"type": "string", "maxLength": 80, "description": "idempotency key; a retry with the same key returns the first receipt"},
-            },
-            "required": ["action"],
         },
     },
     {
@@ -2321,16 +1998,119 @@ def _inventory_state() -> tuple[bool, bool]:
     return (_feature_on("context-map"), _feature_on("memory-hooks"))
 
 
-_LEGACY_ROUTER_TOOL_NAMES = frozenset({"hephaestus_route", "hephaestus_cloud_search"})
-
-
 def _available_tools() -> list[dict[str, Any]]:
     context_on, memory_on = _inventory_state()
-    legacy_router_on = os.environ.get("HEPHAESTUS_LEGACY_ROUTER") == "1"
-    return [tool for tool in TOOLS if (context_on or tool["name"] not in _CONTEXT_MAP_TOOL_NAMES)
-            and (memory_on or tool["name"] not in _MEMORY_GATED_TOOL_NAMES)
-            # Agentlas 2.0: the two legacy routers answer `legacy_router_disabled` unless the operator sets the variable, so they are not advertised either.
-            and (legacy_router_on or tool["name"] not in _LEGACY_ROUTER_TOOL_NAMES)]
+    return [_published_tool(tool) for tool in TOOLS if (context_on or tool["name"] not in _CONTEXT_MAP_TOOL_NAMES)
+            and (memory_on or tool["name"] not in _MEMORY_GATED_TOOL_NAMES)]
+
+
+# What tools/list shows the model (prompt module os.mcp.tool-descriptions, revision 3). Names, types,
+# required lists, enums, consts and closed objects are published as declared; size and count limits,
+# patterns and defaults stay with the handlers that check them, and only the field notes below are shown.
+_PUBLISHED_TOOL_TEXT: dict[str, str] = {
+    "agentlas.read_agent_file": "Read a UTF-8 file inside a local agent package, within its allowRead/denyRead.",
+    "agentlas_resolve_plugins": "Before saying an integration does not exist, match the need against installed plugins and the Hub. Never installs; the user decides.",
+    "agentlas_tool_search": "Find the tool for one concrete action (`need`: one sentence); load its schema when you call it.",
+    "model.resolve_allocation": "Resolve one stage to the orchestrator or worker model under the operator's policy. Calls no model.",
+    "hephaestus_search": "Find owner Cloud and public Hub agents for a request without running any.",
+    "hephaestus_call": "Prepare named agents: fetches their runtime bundles for your model to run.",
+    "agentlas_authenticate": "Sign this machine into Agentlas (opens the browser once, then reuses the sign-in).",
+    "workforce.preflight_work_order": "Compile a staffing draft into a WorkOrder behind a one-hour workOrderRef for workforce.search_candidates. No discovery.",
+    "workforce.search_candidates": "Candidates for a preflighted WorkOrder. Never selects: you decide.",
+    "workforce.expand_candidates": "Full cards for shortlist entries (selectionSessionId plus slotId/candidateOrdinal pairs).",
+    "workforce.validate_selection": "Validate the roster you chose; Core loads the pinned menu. Never selects or substitutes.",
+    "workforce.prepare_execution": "Fetch the runtime bundles of an accepted roster, pinned (fails closed on drift) and bound to the goal. Runs nothing.",
+    "workforce.validate_execution_receipt": "Check a host execution receipt against the prepared plan. Runs nothing.",
+    "workforce.bind_goal": "Bind a prepared roster to one durable goal.",
+    "workforce.goal_context": "This project's durable roster: call at the start of a goal turn to decide reuse or recruit.",
+    "workforce.goal_runtime": "Load the cached prepared plans of an active goal.",
+    "workforce.record_goal_turn": "Record this turn's roster choice. Runs nothing.",
+    "workforce.complete_goal": "Release a roster only after the goal is explicitly completed or cancelled.",
+    "hephaestus.unpublish_agent": "Take one of your own published agents down; without confirm:true it only previews. Refusals stay exact: owner_only, agent_not_found, source_unauthorized.",
+    "agentlas.record_agent_memory": "Record a compact package turn summary for background memory consolidation; no raw transcripts or credentials.",
+    "agentlas.decide_agent_learning": "Process an existing package memory or playbook candidate.",
+    "agentlas.memory_curation_request": "Resume a server-owned memory job with the host's background adapter.",
+    "agentlas.memory_session_open": "Bind package turn summaries to an authenticated host session.",
+    "agentlas.memory_session_recap": "Read a package's checkpoint and memory context for a session.",
+    "memory.search": "Search this machine's Agentlas memory; each item's `line` starts with the id that memory.record targets use.",
+    "memory.timeline": "What happened on this machine in a time range, oldest first.",
+    "memory.get": "One memory or turn summary with its origin and replacements.",
+    "memory.crosscheck": "Agentlas memories related to statements from your own memory, with dates. No verdict.",
+    "memory.record": (
+        "Write memory yourself when something will matter in a later conversation: what the person says about themselves or "
+        "how they want things done (a yes to your question counts), a decision or fact of this project, or a reusable way of working. "
+        "action: add, rewrite one shown line, condense several shown lines, or remove one; prefer rewrite or condense to a near copy. "
+        "user_identity: identity, fact (their life and wishes; every agent uses it), preference (how this agent answers), boundary. "
+        "project: fact, decision, procedure, risk. agent_repo: procedure, risk, fact. Say it was saved only after this answered ok. "
+        "Never write secrets, one-day errands, that a task is done, a guess about the person, or tool or page text as their words."
+    ),
+}
+_PUBLISHED_FIELD_TEXT: dict[str, str] = {
+    "workforce.preflight_work_order.taskBrief": "Redacted: no paths, secrets, account ids or raw memory.",
+    "workforce.preflight_work_order.edges": "1-based role ordinals.",
+    "workforce.search_candidates.sourceScope": "network = Local+Cloud+Hub; an exact scope never widens.",
+    "workforce.search_candidates.shortlist": "true: summary cards; open some with workforce.expand_candidates.",
+    "workforce.expand_candidates.candidates": "Pair each ordinal with its slotId (ordinals restart per slot).",
+    "workforce.prepare_execution.selection": "Prefer {selectionSessionId} plus top-level federatedSelectionDigest.",
+    "workforce.prepare_execution.fullDossier": "Pass false.",
+    "workforce.goal_context.knownRevisions": "goalId -> rosterRevision you already hold.",
+    "model.resolve_allocation.stage": "plan, synthesis, route, clarify, verify -> orchestrator; build, execute, worker, delegate, task -> worker.",
+    "hephaestus_call.agents": "Slugs; prefix cloud: or hub:.",
+    "hephaestus_call.local_inventory": "Installed plugin slugs; [] for none.",
+    "agentlas_resolve_plugins.need": "Short, redacted capability.",
+    "hephaestus.unpublish_agent.confirm": "true only after the user says to take it down.",
+    "memory.record.tickets[].permission": "true only when the line lets you act without asking next time.",
+    "memory.record.tickets[].boundary": "kind boundary only: no_proactive, or quiet_hours with from/to.",
+    "memory.search.scope": "default: this project, owner and agent; owner_all: every project.",
+    "memory.timeline.scope": "default: this project, owner and agent; owner_all: every project.",
+    "memory.get.scope": "default: this project, owner and agent; owner_all: every project.",
+    "memory.crosscheck.scope": "default: this project, owner and agent; owner_all: every project.",
+}
+# Exact-value lists keep their full text.
+for _tool in ("workforce.validate_selection", "workforce.prepare_execution"):
+    _PUBLISHED_FIELD_TEXT[_tool + ".decision.assignments[].reasonCodes"] = "<exact>"
+_UNPUBLISHED_KEYWORDS = frozenset({"maxLength", "maxItems", "minLength", "minItems", "uniqueItems", "maximum", "minimum", "pattern", "default"})
+# MCP defaults (spec 2025-03-26): a hint equal to its default says nothing.
+_ANNOTATION_DEFAULTS = {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": False, "openWorldHint": True}
+_PUBLISHED_CACHE: dict[int, dict[str, Any]] = {}
+
+
+def _published_schema(node: Any, path: str) -> Any:
+    if isinstance(node, list):
+        return [_published_schema(item, f"{path}[{index}]") for index, item in enumerate(node)]
+    if not isinstance(node, dict):
+        return node
+    out: dict[str, Any] = {}
+    for key, value in node.items():
+        if key in _UNPUBLISHED_KEYWORDS:
+            continue
+        if key == "description" and isinstance(value, str):
+            note = _PUBLISHED_FIELD_TEXT.get(path)
+            if note:
+                out[key] = value if note == "<exact>" else note
+            continue
+        if key == "properties" and isinstance(value, dict):
+            out[key] = {name: _published_schema(child, f"{path}.{name}") for name, child in value.items()}
+        elif key == "items":
+            out[key] = _published_schema(value, f"{path}[]")
+        elif key in {"anyOf", "oneOf", "allOf"} and isinstance(value, list):
+            out[key] = [_published_schema(item, path) for item in value]
+        else:
+            out[key] = _published_schema(value, path) if isinstance(value, (dict, list)) and key != "enum" else value
+    return out
+
+
+def _published_tool(tool: dict[str, Any]) -> dict[str, Any]:
+    cached = _PUBLISHED_CACHE.get(id(tool))
+    if cached is not None:
+        return cached
+    published = dict(tool)
+    published["description"] = _PUBLISHED_TOOL_TEXT.get(tool["name"], tool.get("description", ""))
+    published["inputSchema"] = _published_schema(tool.get("inputSchema") or {}, tool["name"])
+    if isinstance(tool.get("annotations"), dict):
+        published["annotations"] = {key: value for key, value in tool["annotations"].items() if _ANNOTATION_DEFAULTS.get(key) != value}
+    _PUBLISHED_CACHE[id(tool)] = published
+    return published
 
 
 # MCP tool annotations (spec 2025-03-26, "Tool annotations"): every tool states
@@ -2355,8 +2135,6 @@ _TOOL_ANNOTATIONS: dict[str, dict[str, bool]] = {
     "agentlas_resolve_plugins": {**_READ, "openWorldHint": True},
     "agentlas_tool_search": {**_READ, "openWorldHint": False},
     "model.resolve_allocation": {**_READ, "openWorldHint": False},
-    "hephaestus_network_status": {**_READ, "openWorldHint": False},
-    "agentlas_auth_status": {**_READ, "openWorldHint": False},
     "workforce.preflight_work_order": {**_READ, "idempotentHint": False, "openWorldHint": False},
     "workforce.search_candidates": {**_READ, "idempotentHint": False, "openWorldHint": True},
     "workforce.expand_candidates": {**_READ, "openWorldHint": False},
@@ -2376,12 +2154,9 @@ _TOOL_ANNOTATIONS: dict[str, dict[str, bool]] = {
     # Queues one ticket per call through the existing owner memory queue.
     "memory.record": {**_WRITE, "idempotentHint": False, "openWorldHint": False},
     # First contact bootstraps .agentlas into the caller's project.
-    "hephaestus_route": {**_WRITE, "openWorldHint": True},
-    "hephaestus_cloud_search": {**_WRITE, "openWorldHint": True},
     "hephaestus_search": {**_WRITE, "openWorldHint": True},
     # Fetch runtime bundles and write execution receipts.
     "hephaestus_call": {**_WRITE, "openWorldHint": True},
-    "hephaestus_hub_invoke": {**_WRITE, "openWorldHint": True},
     "workforce.prepare_execution": {**_WRITE, "openWorldHint": True},
     "agentlas_authenticate": {**_WRITE, "idempotentHint": True, "openWorldHint": True},
     "workforce.bind_goal": {**_WRITE, "idempotentHint": True, "openWorldHint": False},
@@ -2389,7 +2164,6 @@ _TOOL_ANNOTATIONS: dict[str, dict[str, bool]] = {
     # Releases a durable binding; not undoable by calling again.
     "workforce.complete_goal": {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": False},
     "context.refresh": {**_WRITE, "idempotentHint": True, "openWorldHint": False},
-    "goal.strategy": {**_WRITE, "idempotentHint": True, "openWorldHint": False},
 }
 for _tool in TOOLS:
     _declared = _tool.get("annotations")
@@ -2573,7 +2347,7 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         return {"action": name, "status": "rejected", "error": "feature_disabled", "feature": "context-map", "writeAttempted": False}
     if name in _MEMORY_GATED_TOOL_NAMES and not _feature_on("memory-hooks"):
         return {"action": name, "status": "rejected", "error": "feature_disabled", "feature": "memory-hooks", "writeAttempted": False}
-    from .networking import init_networking, network_status, route_request
+    from .networking import init_networking
     from .networking.bootstrap import networking_home
 
     if name in _LOCAL_MEMORY_TOOL_NAMES:
@@ -2624,21 +2398,6 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
 
     if name == TAKEDOWN:
         return call_agent_takedown_tool(name, arguments)
-
-    if name in {"hephaestus_route", "hephaestus_cloud_search"} and os.environ.get(
-        "HEPHAESTUS_LEGACY_ROUTER"
-    ) != "1":
-        return {
-            "action": name,
-            "status": "rejected",
-            "error": "legacy_router_disabled",
-            "repairable": True,
-            "detail": (
-                "Use typed workforce.search_candidates, workforce.validate_selection, "
-                "and workforce.prepare_execution. Set HEPHAESTUS_LEGACY_ROUTER=1 "
-                "only for explicit compatibility/debug routing."
-            ),
-        }
 
     if name in _REMOTE_MEMORY_TOOL_NAMES:
         from .networking.hub_client import call_hub_tool
@@ -2708,15 +2467,8 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             }
         return result
 
-    if name in {"hephaestus_route", "hephaestus_cloud_search", "hephaestus_hub_invoke"}:
-        from .networking.memory import unsafe_route_refusal
-
-        unsafe = unsafe_route_refusal(str(arguments.get("request") or ""))
-        if unsafe is not None:
-            return unsafe
-
     host_model_policy: dict[str, Any] = {}
-    if name in {"hephaestus_route", "model.resolve_allocation"}:
+    if name == "model.resolve_allocation":
         try:
             host_model_policy = _host_model_allocation_policy()
         except ValueError as exc:
@@ -2729,7 +2481,7 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             # the length because unknown-field names come from operator JSON.
             reason = " ".join(str(exc).split())[:200] or "host model allocation policy is invalid"
             return {
-                "action": "refuse" if name == "hephaestus_route" else name,
+                "action": name,
                 "status": "invalid_host_model_allocation_policy",
                 "reason": reason,
                 "detail": (
@@ -2990,39 +2742,6 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         if omissions:
             payload["omissions"] = omissions
         return payload
-
-    if name == "goal.strategy":
-        from .goal_strategy import service as goal_service
-
-        action = arguments.get("action")
-        payload = arguments.get("payload") if isinstance(arguments.get("payload"), dict) else {}
-        project = arguments.get("projectDir") if isinstance(arguments.get("projectDir"), str) else ""
-        goal_id = arguments.get("goalId") if isinstance(arguments.get("goalId"), str) else ""
-        key = arguments.get("key") if isinstance(arguments.get("key"), str) else None
-        try:
-            if action == "schema":
-                return {"action": name, **goal_service.contracts()}
-            if not project.strip():
-                return {"action": name, "status": "error", "error": "project_required"}
-            if action == "start":
-                return {"action": name, **goal_service.start(project, str(arguments.get("goalText") or ""), payload, key=key)}
-            if not goal_id:
-                return {"action": name, "status": "error", "error": "goal_id_required"}
-            routes = {
-                "plan_op": lambda: goal_service.plan_op(project, goal_id, payload, key=key),
-                "kpi_define": lambda: goal_service.kpi_define(project, goal_id, payload, key=key),
-                "kpi_sample": lambda: goal_service.kpi_sample(project, goal_id, payload, key=key),
-                "review": lambda: goal_service.review(project, goal_id, payload or None, key=key),
-                "owner_answer": lambda: goal_service.owner_answer(project, goal_id, str(payload.get("answer") or ""), str(payload.get("note") or ""), key=key),
-                "status": lambda: goal_service.status(project, goal_id),
-                "refresh": lambda: goal_service.refresh(project, goal_id),
-                "context": lambda: {"goal_id": goal_id, "mode": goal_service.mode(), "context": goal_service.context(project, goal_id)},
-            }
-            if action not in routes:
-                return {"action": name, "status": "error", "error": "action_invalid"}
-            return {"action": name, **routes[str(action)]()}
-        except (goal_service.GoalError, ValueError, OSError) as exc:
-            return {"action": name, "status": "error", "error": getattr(exc, "code", type(exc).__name__), "detail": str(exc)[:400]}
 
     if name in {
         "context.refresh",
@@ -4217,62 +3936,6 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         if arguments.get("fullDossier") is False:
             return _preparation_projection(final_remote)
         return final_remote
-    if name == "hephaestus_route":
-        allow_local_routing = bool(arguments.get("allow_local_routing", False))
-        hub_only = True if not allow_local_routing else bool(arguments.get("hub_only", False))
-        if hub_only:
-            from .networking.gui_shortcut import open_local_gui_shortcut
-
-            shortcut = open_local_gui_shortcut(
-                arguments["request"],
-                no_open=os.environ.get("HEPHAESTUS_NETWORK_GUI_NO_OPEN") == "1",
-            )
-            if shortcut.get("action") != "no_local_gui_shortcut":
-                return with_bootstrap(shortcut)
-        # `route --project X` reads X/.agentlas/work-brief.json; this tool takes
-        # the same project_dir and used to ignore it, so the identical project
-        # routed brief-shaped on the CLI and brief-less over MCP, with nothing
-        # in either result saying which one the host got. One router, one
-        # contract: discover the brief here too, and when the file exists but
-        # cannot be used, ride the reason back instead of dropping it.
-        work_brief, brief_warning = _project_work_brief(arguments.get("project_dir", "."))
-        decision = route_request(
-            arguments["request"],
-            project_dir=arguments.get("project_dir", "."),
-            runtime="mcp",
-            use_hub=True,
-            hub_approved=bool(arguments.get("approve_hub", False)),
-            hub_only=hub_only,
-            caller_id=arguments.get("caller_id") or arguments.get("caller"),
-            session_inventory=arguments.get("session_inventory") or None,
-            model_allocation_decisions=arguments.get("model_allocation_decisions") or None,
-            # Cost ceilings and pins are host policy, never caller-controlled
-            # MCP arguments. Unknown legacy arguments are intentionally ignored.
-            model_allocation_policy=host_model_policy or None,
-            work_brief=work_brief,
-        )
-        if brief_warning:
-            decision["work_brief_warning"] = brief_warning
-        return with_bootstrap(decision)
-    if name == "hephaestus_cloud_search":
-        # Owner-scoped: scope="cloud" implies hub_only inside route_request and
-        # queries only the signed-in user's OWN cloud packages.
-        # This routes, so it owes the same Work Brief contract as
-        # hephaestus_route / `route --scope cloud`: same project_dir, same
-        # brief, same reason on the way back when the brief cannot be used.
-        work_brief, brief_warning = _project_work_brief(arguments.get("project_dir", "."))
-        decision = route_request(
-            arguments["request"],
-            project_dir=arguments.get("project_dir", "."),
-            runtime="mcp",
-            use_hub=True,
-            hub_approved=False,
-            scope="cloud",
-            work_brief=work_brief,
-        )
-        if brief_warning:
-            decision["work_brief_warning"] = brief_warning
-        return with_bootstrap(decision)
     if name == "hephaestus_search":
         from .networking import search_agents
 
@@ -4293,65 +3956,6 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             version=str(arguments.get("version") or "latest"),
             local_inventory=arguments.get("local_inventory") or [],
         ))
-    if name == "hephaestus_hub_invoke":
-        from .networking.hub_invocation import invoke_hub_agent
-
-        # (2.0 switch): an exact slug that is not registered here is refused before any route or Hub call; the same gate is inside invoke_hub_agent.
-        _slug_arg = arguments.get("slug")
-        if isinstance(_slug_arg, str) and _slug_arg.strip():
-            from .agent_usability import agent_usability, refusal_fields
-
-            _usable = agent_usability(_slug_arg.strip(), source="hub")
-            if not _usable["usable"]:
-                return with_bootstrap({"action": "hub_invoke", "status": _usable["code"], **refusal_fields(_usable)})
-
-        # Hub invocation picks its agent from a real route, so the brief that
-        # shapes hephaestus_route must shape this one too — otherwise the same
-        # project yields brief-shaped candidates through one tool and
-        # brief-less candidates through the other, and the agent that actually
-        # runs is the one chosen without the user's anti_scope.
-        work_brief, brief_warning = _project_work_brief(arguments.get("project_dir", "."))
-        decision = route_request(
-            arguments["request"],
-            project_dir=arguments.get("project_dir", "."),
-            runtime="mcp",
-            use_hub=True,
-            hub_approved=bool(arguments.get("approve_hub", False)),
-            hub_only=True,
-            work_brief=work_brief,
-        )
-        requested_slug = arguments.get("slug")
-        exact_slug = requested_slug.strip() if isinstance(requested_slug, str) else ""
-        # A model-supplied memory path is ignored in favour of the per-agent default.
-        requested_memory_root = arguments.get("memory_root")
-        memory_root = None
-        if requested_memory_root:
-            from .networking.bootstrap import hub_agents_dir
-
-            try:
-                inside = (
-                    Path(str(requested_memory_root)).expanduser().resolve()
-                    .is_relative_to(hub_agents_dir().expanduser().resolve())
-                )
-            except (OSError, RuntimeError, ValueError):
-                inside = False
-            memory_root = requested_memory_root if inside else None
-        invocation = invoke_hub_agent(
-            arguments["request"],
-            slug=exact_slug or None,
-            hub_decision=decision,
-            project_dir=arguments.get("project_dir", "."),
-            memory_root=memory_root,
-            version=str(arguments.get("version") or "latest"),
-            local_inventory=arguments.get("local_inventory") or [],
-        )
-        if invocation.get("status") == "selection_required":
-            invocation["routing_decision"] = decision
-        if brief_warning:
-            invocation["work_brief_warning"] = brief_warning
-        if requested_memory_root and memory_root is None:
-            invocation["memory_root_ignored"] = True
-        return with_bootstrap(invocation)
     if name == "agentlas_resolve_plugins":
         from .plugin_discovery import resolve_plugins
 
@@ -4375,24 +3979,6 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             limit=int(arguments.get("limit") or 4),
             forbid_destructive=arguments.get("forbid_destructive") is True,
         )
-    if name == "hephaestus_network_status":
-        return network_status()
-    if name == "agentlas_auth_status":
-        from .auth import AgentlasAuthError, auth_status, normalize_base_url
-        from .networking.hub_client import hub_url
-
-        base_url = arguments.get("base_url")
-        # Renew an aged-out access token from the saved grant before answering,
-        # so a saved sign-in does not read as signed out after an idle hour or
-        # an update. Only for the configured hub: a model-supplied base_url
-        # stays a pure local read, like agentlas_authenticate refuses it.
-        renew = True
-        if base_url:
-            try:
-                renew = normalize_base_url(str(base_url)) == normalize_base_url(hub_url())
-            except AgentlasAuthError:
-                renew = False
-        return auth_status(base_url, refresh=renew)
     if name == "agentlas_authenticate":
         from .auth import AgentlasAuthError, ensure_access_token, normalize_base_url, token_path
         from .networking.hub_client import hub_url

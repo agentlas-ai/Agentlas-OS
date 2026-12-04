@@ -26,14 +26,14 @@ from .safe_launch import module_command
 
 CAPSULE_VERSION = "1"
 MAX_STDIN_BYTES = 16_000_000
-# the limit was 256,000 and a larger hook input (a pasted log; 300 KB in the audit) made the whole hook answer nothing. The input is JSON of which
+# Audit EV1 3c: the limit was 256,000 and a larger hook input (a pasted log; 300 KB in the audit) made the whole hook answer nothing. The input is JSON of which
 # the hook needs a few short fields and the prompt (cut to its two ends by _extract_prompt), so it is read whole up to 16 MB (parsing 16 MB takes about 0.15 s and
 # 100 MB of memory, measured on the benchmark machine, and runs only for such an input). Above that the JSON is not read and the capsule says
 # "memory=unavailable; reason=input_too_large" instead of silence.
 _INPUT_TOO_LARGE = False
 MAX_PROMPT_CHARS = 12_000
 # Every number below is a ceiling, not a target; a capsule is as long as what it has to say. Sum rule (tests/test_memory_recall_k4c.py): the layer shares
-# plus CAPSULE_FIXED_OVERHEAD_CHARS equal MAX_CAPSULE_CHARS, so the tail of the body is never cut. Audit: the "one" layer (memory lines +
+# plus CAPSULE_FIXED_OVERHEAD_CHARS equal MAX_CAPSULE_CHARS, so the tail of the body is never cut. Audit EV1 (2026-11-13): the "one" layer (memory lines +
 # One drawer) grew from 1,200 to HOOK_MEMORY_LAYER_BYTES (3,192: the ruleset's 2,400 bytes of lines, room for one longest line next to the Personal lines, and
 # the ids), so the cap grew from 6,300 to 8,292. Claude Code takes hook context up to 10,000 characters (its documented limit, not measured here), so 8,292
 # leaves 1,708 spare; a host with a lower limit cuts the TAIL of the capsule (experience, then project lines), never the recalled memory lines.
@@ -54,7 +54,7 @@ LAYER_BUDGETS: dict[str, int] = {
     "context_slice": 1_200,
     "project": 1_400,
     "experience": 700,
-    # Agentlas 2.0 the turn records of other conversations ("what was done recently"), their own layer (3 lines) so they never take a memory line's room.
+    # the turn records of other conversations ("what was done recently"), their own layer (3 lines) so they never take a memory line's room.
     "recent": 300,
 }
 DEFAULT_SESSION_QUERY = "current project decisions constraints architecture and active work"
@@ -250,7 +250,7 @@ def _agentlas_project_root(cwd: Path) -> Path | None:
 def _project_walk(cwd: Path) -> tuple[Path | None, Path | None]:
     """One walk up from ``cwd``: ``(the nearest folder with Agentlas project state, the nearest project boundary)``.
 
-    The first is what ``_agentlas_project_root`` answers. The second is where the walk stopped at a VCS root or a manifest root without
+    The first is what ``_agentlas_project_root`` answers. The second (Agentlas 2.0 EK4) is where the walk stopped at a VCS root or a manifest root without
     finding project state: the project a folder belongs to when nobody ran the project bootstrap there. A session that starts in ``<repo>/src/deep`` of a repository
     with no ``.agentlas`` is in the project ``<repo>``, the one the desktop has, not in a project of its own named ``deep``. At most one of the two is not None.
     The home, the filesystem root and the shared scratch roots are never either."""
@@ -576,7 +576,7 @@ def _compact_soul_markup(text: str) -> str:
     return _SOUL_TICKET_TAIL.sub(lambda match: f"h:{match.group(1)}", text) if "<!--" in text else text
 
 
-# --- Agentlas 2.0 who gets the recalled memory lines, and when they are not sent again -----------------------------------------------
+# --- who gets the recalled memory lines, and when they are not sent again -----------------------------------------------
 
 # The environment the desktop app gives every claude run it starts: electron/runtime/claude-product-home.ts CLAUDE_PRODUCT_RUN_ENV (the four
 # variables below, on every path) and CLAUDE_SECURESTORAGE_CONFIG_DIR (only the app's product home sets it). AGENTLAS_HOST_RUNTIME is not the
@@ -820,7 +820,7 @@ def build_capsule(
             memory_recall.READ_BUSY_SECONDS = 0.1
             memory_status = memory_status or ("partial", _store_reason(error))  # only the previous turn's summary is missing; the lines below decide if worse
         if not _app_launched_run():
-            # Agentlas 2.0 the lines come from the recall contract (the same ranking, ties and reader as memory.search). A run the desktop app
+            # the lines come from the recall contract (the same ranking, ties and reader as memory.search). A run the desktop app
             # launched gets none of them here: the app puts its own recall of the same store in that turn's prompt (electron/memory/context.ts).
             try:
                 recalled = read_hook_recall(payload, host or "raw", str(cwd), user_text=_extract_prompt(payload, prompt_override) or None,
@@ -1023,7 +1023,7 @@ def build_capsule(
         and not one_lines
         and not recent_lines
         and not memory_line
-        # Agentlas 2.0: the fixed header no longer goes out on its own inside a project. It existed to carry `emit=` (the instruction to end every answer with a
+        # the fixed header no longer goes out on its own inside a project. It existed to carry `emit=` (the instruction to end every answer with a
         # `## Memory Events` block); the model now writes memory through the memory.record tool, which its MCP menu describes. A header with nothing under it says nothing.
     ):
         return None, context_root
@@ -1039,7 +1039,7 @@ def build_capsule(
     one_kept = _trim_layer(one_lines, LAYER_BUDGETS["one"])
     recent_kept = _trim_layer(recent_lines, LAYER_BUDGETS["recent"])
     # A line the recall chose or ranked high but that did not fit its share is named, once per conversation, so the model knows it exists and can read
-    # it with memory.get; it is never dropped without a word.
+    # it with memory.get (audit EV1 1c); it is never dropped without a word.
     dropped_long = [row["id"] for row in canonical_rows if row["line"] not in one_kept]
     long_named = [i for i in dict.fromkeys([*recalled.get("skipped", []), *dropped_long]) if i not in shown_before][:3]
     long_line = (
@@ -1114,7 +1114,7 @@ def _coverage_status(coverage: Any) -> tuple[str, str] | None:
 
 
 def _memory_status_line(status: tuple[str, str] | None, coverage: Any) -> str | None:
-    """One line of closed words, so the model can tell "there is no memory" from "memory could not be read now". Nothing is said when
+    """One line of closed words, so the model can tell "there is no memory" from "memory could not be read now" (audit EV1 3a). Nothing is said when
     the read was complete, or when there is nothing to read (a folder without a store)."""
     if status is None:
         return None
@@ -1598,40 +1598,13 @@ def _maybe_start_runtime_auto_update() -> None:
     """
 
     try:
-        from .update import _allowed_update_root, _runtime_base_for_root, maybe_auto_update
+        from .update import _allowed_update_root, _runtime_base, maybe_auto_update
 
-        override = os.environ.get("HEPHAESTUS_RUNTIME_BASE")
-        if override:
-            # Legacy uses the override as its base; standalone uses it as a
-            # parent (or accepts the default os-runtime base directly).
-            parent = Path(override).expanduser().absolute()
-            candidates = [parent / "current", parent / "os-runtime" / "current"]
-        else:
-            state = Path.home() / ".agentlas"
-            candidates = [state / "runtime" / "current", state / "os-runtime" / "current"]
-
-        # A hook loaded from an installed generation should update its own
-        # namespace. Host plugin caches have no such owner, so they retain the
-        # historical legacy-first order when both installations exist.
-        module_root = Path(__file__).resolve().parent.parent
-        for candidate in candidates:
-            try:
-                if (candidate / "RELEASE").is_file() and module_root == candidate.resolve():
-                    candidates = [candidate, *(item for item in candidates if item != candidate)]
-                    break
-            except OSError:
-                continue
-
-        for candidate in candidates:
-            try:
-                if not (candidate / "RELEASE").is_file():
-                    continue
-                base = _runtime_base_for_root(candidate)
-                if _allowed_update_root(candidate, base):
-                    maybe_auto_update(candidate)
-                    return
-            except (OSError, ValueError):
-                continue
+        base = _runtime_base()
+        candidate = base / "current"
+        if (candidate / "RELEASE").is_file() and _allowed_update_root(candidate, base):
+            maybe_auto_update(candidate)
+            return
         maybe_auto_update(None)
     except Exception:
         return

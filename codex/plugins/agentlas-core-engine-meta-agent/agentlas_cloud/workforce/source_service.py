@@ -1023,7 +1023,7 @@ class WorkforceSourceService:
             pin_names[(str(pin.get("slotId")), str(pin.get("agentDefinitionId")))] = str(source_candidate.get("name") or "")
         if not pins:
             raise WorkforceSourceError("selected_release_source_pin_mismatch")
-        # (Agentlas 2.0, behind the 2.0 switch): a Hub or Cloud agent is prepared only when it is registered on this computer. Checked once,
+        # Behind the 2.0 switch: a Hub or Cloud agent is prepared only when it is registered on this computer. Checked once,
         # before the first billable fetch, for every remote pin; the refusal names every one so a single registration round covers them.
         _assert_remote_pins_registered(pins, pin_names)
 

@@ -47,7 +47,7 @@
       ],
       "mustInclude": [
         "AGENTS.md",
-        ".agents/skills",
+        "skills",
         ".agentlas/memory-map.json",
         ".agentlas/memory-tickets.jsonl",
         ".agentlas/vault-references.json",
@@ -128,7 +128,7 @@
       "primarySkill": "runtime-support/skills/session-agent-builder/SKILL.md",
       "useWhen": [
         "current interactive conversation used as the source",
-        "/hep-build session",
+        "/agentlas-build session",
         "convert the current working session into a reusable agent",
         "explicit JSON or JSONL session export for terminal or headless replay"
       ],

@@ -1,6 +1,6 @@
 ---
 name: agentlas-core-engine-meta-agent
-description: "Use this agent when the user asks for /meta-agent, a single agent builder, multi-agent team builder, or packaging existing agents into Agentlas architecture."
+description: "Use this agent when the user asks for a single agent builder, multi-agent team builder, or packaging existing agents into Agentlas architecture."
 tools: Read, Write, Edit, Glob, Grep, Bash
 ---
 

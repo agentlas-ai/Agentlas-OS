@@ -55,12 +55,12 @@ from .memory_actor_family import memory_actor_ids
 from .memory_scopes import owner_scope_of
 
 BATCH_ROWS = 200
-PAUSE_SECONDS = 0.12           # longer than SQLite's longest retry interval (0.1 s): a writer that is waiting for the root's lock comes back inside this gap (defect 9: at 0.02 s it kept missing the gap and waited across several batches)
+PAUSE_SECONDS = 0.12           # longer than SQLite's longest retry interval (0.1 s): a writer that is waiting for the root's lock comes back inside this gap (at 0.02 s it kept missing the gap and waited across several batches)
 LOCK_TARGET_SECONDS = 0.12     # one transaction holds the root's write lock about this long at most; the next batch is sized from the hold just measured
 FIRST_BATCH_ROWS = 100
 MIN_BATCH_ROWS = 100           # below this the fixed cost of a transaction (commit, scans) dominates: smaller batches would only take longer overall
 MIN_FREE_BYTES = 256 * 1024 * 1024
-CURRENT_ENGINE_CAPABILITY = 4      # Agentlas 2.0 the ``memory_layout`` number of this engine (capabilities.json). It is NOT a gate: ``engine_inventory`` counts the copies below it (``belowCurrent``) so the desktop can tell the owner which plugin to update; nothing is held back by the count
+CURRENT_ENGINE_CAPABILITY = 4      # the ``memory_layout`` number of this engine (capabilities.json). It is NOT a gate: ``engine_inventory`` counts the copies below it (``belowCurrent``) so the desktop can tell the owner which plugin to update; nothing is held back by the count
 MIN_ENGINE_LAYOUT_CAPABILITY = 2   # the capability an engine copy must declare before rows move: 1 was a development stage (no team-row rule, no forget repair) that was never published
 # 3 = the engine reads a move-bundle stamp (memory_stores.ONE_PACK_STAMP_SOURCE) as Personal-only; one_pack.import_rows refuses while any copy is below 3. This number (2) is the one the layout move needs and every reader compares with >=.
 PAUSED_LAYOUT = "split-paused"
@@ -226,7 +226,7 @@ def scan(root_db: sqlite3.Connection, owner: str) -> Scan:
     keys: dict[str, str | None] = {}
     candidates = 0
     marks = _marks(len(CANDIDATE_SCOPES))
-    #': no line is held back for a translation any more (the worker that read the queue is gone; a held line would wait for ever).
+    # no line is held back for a translation any more (the worker that read the queue is gone; a held line would wait for ever).
     agents_root = agent_home.agents_root()
     for row in root_db.execute(f"SELECT id,scope,agent_id,project_id,project_path,chat_id FROM memory_entries WHERE scope IN ({marks}) ORDER BY id", CANDIDATE_SCOPES).fetchall():
         candidates += 1
@@ -637,9 +637,9 @@ def engine_inventory(extra_roots: Iterable[str | os.PathLike[str]] = ()) -> dict
     plugin installs that are *active* (``~/.claude/plugins/installed_plugins.json``; old versions left in the cache are
     not counted), the Codex plugin version the runtime marker says is active, and any roots the caller names (the
     desktop passes its bundled engine). A host whose list cannot be read, or whose format this code does not know, is
-    ``unconfirmed``. Reads only; a host that is not installed contributes nothing. Agentlas 2.0: the count is a notice - ``start`` no longer holds the
+    ``unconfirmed``. Reads only; a host that is not installed contributes nothing. the count is a notice - ``start`` no longer holds the
     move for it (a copy below the number reads and writes as it always did, and the structure conversion raises the store's own version marker, which
-    makes such a copy step aside by itself - §4.2); ``belowCurrent`` lists the copies that do not declare ``CURRENT_ENGINE_CAPABILITY``."""
+    makes such a copy step aside by itself); ``belowCurrent`` lists the copies that do not declare ``CURRENT_ENGINE_CAPABILITY``."""
     copies: list[dict[str, Any]] = [_inspect_copy("invoker", Path(__file__).resolve().parent.parent)]
     home = agent_home.agentlas_home()
     current = home / "runtime" / "current"
@@ -711,8 +711,7 @@ def start(owner: str, *, homes_ready: bool, extra_engines: Iterable[str] = ()) -
     """Set the switch if every condition holds; otherwise change nothing and say which conditions failed.
 
     ``homes_ready`` comes from the desktop (it moved the agent folders); the rest is checked here: the root passes a quick integrity
-    check and there is room for the move. Engine copies that do not declare the layout no longer hold the move (Agentlas 2.0, §4.2:
-    ``engines_not_confirmed`` is a notice, not a door); they come back as ``notDeclared`` on the ``started`` answer so the caller can say which plugin to
+    check and there is room for the move. Engine copies that do not declare the layout no longer hold the move (``engines_not_confirmed`` is a notice, not a door); they come back as ``notDeclared`` on the ``started`` answer so the caller can say which plugin to
     update. Already on is not an error; a layout value this engine does not know is left alone."""
     rt = open_root(owner)
     if rt is None:
@@ -1326,7 +1325,7 @@ def _supersede_ancestors(places: "list[tuple[Any, sqlite3.Connection]]", selecte
                 except Exception:  # noqa: BLE001 - an owner that cannot be worked out is not touched
                     continue
                 if not row["superseded_at"]:
-                    continue   # D2: a line that was only pointed at (a replacement that failed halfway, a citation) and is still live is not an older version
+                    continue   # a line that was only pointed at (a replacement that failed halfway, a citation) and is still live is not an older version
                 if row["content"]:
                     found.append(row)
                 step.append(older)
@@ -1385,15 +1384,15 @@ def forget(owner: str, memory_id: str) -> dict[str, Any]:
                     return {"state": "not_found"}
                 return _finish_forget(rt, owner, stores, None, resumed=True)   # forgotten before: what a crash left behind is finished now
             ancestors, depth_left = _supersede_ancestors(places, selected)
-            # D1: the words that are stamped and matched by text are the forgotten line's OWN. An older version it replaced is blanked by its id only (in the store that holds it),
+            # Audit 55 D1: the words that are stamped and matched by text are the forgotten line's OWN. An older version it replaced is blanked by its id only (in the store that holds it),
             # with no stamp of its own: another line that happens to say the same words (a live one, another agent's, Personal) is a different memory and stays.
             digest, kind = _content_hash(selected["content"]), selected["kind"]
             ancestor_ids = sorted({row["id"] for row in ancestors})
             matched: dict[str, list[str]] = {}
             tickets: set[str] = set()  # the tickets whose episode summaries quote the forgotten words
-            #': the words are matched inside the OWNER of the forgotten line (its scope and its agent, project or Personal), in the root and in every store: the same words alive under another agent,
+            # the words are matched inside the OWNER of the forgotten line (its scope and its agent, project or Personal), in the root and in every store: the same words alive under another agent,
             # another project or Personal are those subjects' lines and stay (they were matched account-wide once the layout switch was on).
-            #'': "the same words" is the stamp's own rule (one trailing mark may differ, the kind never takes part when the ruleset is usable: ``memory_stores.words_match``), so the lines a forget blanks are exactly the lines
+            # "the same words" is the stamp's own rule (one trailing mark may differ, the kind never takes part when the ruleset is usable: ``memory_stores.words_match``), so the lines a forget blanks are exactly the lines
             # the stamp refuses to write again; the owner is the family of the personal agent (Personal + its own work knowledge, ``family_owner_keys``) or the line's own owner for every other subject, and a project is known by folder and id.
             from . import memory_classify
             selected_keys = set(ms.family_owner_keys(selected))
@@ -1407,7 +1406,7 @@ def forget(owner: str, memory_id: str) -> dict[str, Any]:
                 if ids:
                     matched[str(ref.path) if ref else "root"] = ids
                     if "memory_origin_links" in _tables(db):
-                        for chunk in _chunks(ids):   #': the desktop writes its turn links as `ticket`, the engine's own are `memory-ticket`: both are turns the line came from
+                        for chunk in _chunks(ids):   # the desktop writes its turn links as `ticket`, the engine's own are `memory-ticket`: both are turns the line came from
                             tickets.update(r[0] for r in db.execute(
                                 f"SELECT source_id FROM memory_origin_links WHERE source_kind IN ('memory-ticket','ticket') AND memory_id IN ({_marks(len(chunk))})", chunk))
         finally:
@@ -1417,7 +1416,7 @@ def forget(owner: str, memory_id: str) -> dict[str, Any]:
         now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         import uuid
         rt.db.execute("PRAGMA secure_delete=ON")  # the pages the words leave are overwritten, not just unlinked
-        #': the host facts kept beside an episode's summary (`detail_json`: the owner's own message of that turn) are the turn record's too
+        # the host facts kept beside an episode's summary (`detail_json`: the owner's own message of that turn) are the turn record's too
         detail = ",detail_json=NULL" if "detail_json" in _columns(rt.db, "memory_episodes") else ""
         rt.db.execute("BEGIN IMMEDIATE")
         try:
@@ -1435,7 +1434,7 @@ def forget(owner: str, memory_id: str) -> dict[str, Any]:
                               "ON CONFLICT(source_memory_id) DO UPDATE SET revocation_id=excluded.revocation_id", (ident, canonical))
             in_root = matched.get("root", [])
             if in_root or tickets:
-                #'': the root file is owed one rewrite after this forget blanked something in it (a page a writer without secure_delete split keeps old cell bytes where no row points). The marker is the desktop's own
+                # the root file is owed one rewrite after this forget blanked something in it (a page a writer without secure_delete split keeps old cell bytes where no row points). The marker is the desktop's own
                 # key (``ROOT_RESIDUE_PENDING_KEY``, stores.ts); the desktop's resting-time pass rewrites the file and deletes it. Same transaction as the stamp; no new table or column.
                 rt.db.execute("INSERT INTO memory_store_meta(key,value) VALUES('root_residue_pending',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (str(epoch),))
             if in_root:
@@ -1465,7 +1464,7 @@ def forget(owner: str, memory_id: str) -> dict[str, Any]:
                     twins = [r[0] for r in rt.db.execute(f"SELECT episode_id FROM memory_episodes WHERE ticket_id IN ({marks})", chunk)]
                     rt.db.execute(f"UPDATE memory_episodes SET summary=NULL,summary_hash=NULL,embedding_model=NULL,embedding_adapter=NULL,embedding_model_sha256=NULL,"
                                   f"embedding_content_hash=NULL,embedding_dimensions=NULL,embedding_json=NULL{detail} WHERE ticket_id IN ({marks})", chunk)
-                    for part in _chunks(twins):   #': the original-wording twin of an episode summary and its translation job quote the words too
+                    for part in _chunks(twins):   # the original-wording twin of an episode summary and its translation job quote the words too
                         if "memory_episode_native" in _tables(rt.db):
                             rt.db.execute(f"DELETE FROM memory_episode_native WHERE episode_id IN ({_marks(len(part))})", part)
                         if "memory_translation_jobs" in _tables(rt.db):
@@ -1977,7 +1976,7 @@ def forget_project(owner: str, project_id: str | None = None, project_path: str 
     project_path = project_path.strip() if isinstance(project_path, str) and project_path.strip() else None
     if not project_id and not project_path:
         return {"state": "skipped", "reason": "project_not_named", "scope": "project"}
-    #'/ the hash a hook turn now stamps is the disk's own spelling (project_identity.canonical_real_path); the spelling as given and the resolved ones stay, so a turn an older engine stamped is found too
+    # the hash a hook turn now stamps is the disk's own spelling (project_identity.canonical_real_path); the spelling as given and the resolved ones stay, so a turn an older engine stamped is found too
     from .project_identity import canonical_real_path
     paths = list(dict.fromkeys(p for p in (project_path, os.path.realpath(project_path) if project_path else None, str(Path(project_path).resolve()) if project_path else None,
                                            canonical_real_path(project_path) if project_path else None) if p))
@@ -2169,7 +2168,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command != "step" or not _locked(error):
             raise                      # the other commands keep their behaviour: a half-done forget or revert must not read as "busy"
         # A ``step`` whose write lock on the root was held by another writer (a hook, the desktop) for the whole wait: a batch is one transaction, so nothing of it is left half-done and the answer is the one a held mover lock already
-        # gets (``busy``; safe to call again), never a traceback (#15).
+        # gets (``busy``; safe to call again), never a traceback.
         result = {"state": "busy", "reason": "locked"}
     print(_json(result))
     return 0

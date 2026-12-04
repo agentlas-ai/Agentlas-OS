@@ -13,7 +13,7 @@ Shape (same as the semantic index backfill, a6c2cbb7):
     killed run is recovered by matching, not by a journal), and fail-open;
   * no new installs: the translator is whatever the machine already has —
     a host-supplied runtime, a local model that is ALREADY resident, or the
-    user's signed-in Claude CLI called headless with its own default model and no tools (no model is named:).
+    user's signed-in Claude CLI called headless with its own default model and no tools (no model is named).
     With none of them, nothing changes and recall keeps working through the
     dual query (english_recall_query) — no regression.
 
@@ -223,7 +223,7 @@ def _scratch_dir() -> str:
 
 
 def _claude_translator(cfg: dict[str, Any]) -> Translator | None:
-    """Rung 2 — the signed-in Claude CLI, headless, the model that CLI uses by default (no model is named here: Agentlas 2.0), zero tools.
+    """Rung 2 — the signed-in Claude CLI, headless, the model that CLI uses by default (no model is named here), zero tools.
 
     `--bare` would skip hooks too but it cannot read OAuth, so hooks are turned
     off through `--settings` and user/project settings are not loaded at all.
@@ -232,7 +232,7 @@ def _claude_translator(cfg: dict[str, Any]) -> Translator | None:
     exe = shutil.which("claude")
     if not exe:
         return None
-    # Thinking OFF: measured, a small model spent 12,080 thinking tokens on
+    # Thinking OFF: measured 2026-09-23, a small model spent 12,080 thinking tokens on
     # a 5-item batch (116 s, $0.066) versus 0 thinking / 10 s / $0.006 with it
     # off — same five parseable translations. `--effort low` did not stop it.
     settings = json.dumps({"language": "English", "disableAllHooks": True, "alwaysThinkingEnabled": False})

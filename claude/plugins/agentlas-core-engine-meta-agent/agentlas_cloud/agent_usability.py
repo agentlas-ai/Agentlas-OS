@@ -1,6 +1,6 @@
 """\"Can this agent be used right now?\" in the engine.
 
- whatever the source (built here, the Hub, Agent Cloud, a local folder) an agent is used only after it was registered on this computer
+whatever the source (built here, the Hub, Agent Cloud, a local folder) an agent is used only after it was registered on this computer
 and has its folder. The desktop answers this in ``electron/agents/usability.ts`` (``shared/agent-usability.ts``); this is the engine's one answer so the
 windows that run outside the app (Claude Code, Codex and the other hosts) say the same words:
 
@@ -239,7 +239,7 @@ def refusal_fields(result: dict[str, Any], *, name: str | None = None) -> dict[s
 
 def legacy_drawers() -> dict[str, Any]:
     """COUNT the old per-agent drawers (``networking/hub-agents/<slug>``, kept by engines before 2.0) and mark which slugs are not registered. Reads only, deletes
-    nothing: removing them is the migration's cleanup ('), never this function."""
+    nothing: removing them is the migration's cleanup, never this function."""
     try:
         from .networking.bootstrap import hub_agents_dir
 

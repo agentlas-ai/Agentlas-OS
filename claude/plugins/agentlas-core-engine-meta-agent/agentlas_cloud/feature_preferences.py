@@ -3,7 +3,7 @@
 Availability and installation are separate from activation. Features are off
 unless an explicit preference, a documented compatibility environment
 override, or a supported desktop host default enables them. Memory is the
-exception: it is on by default everywhere (owner decision 2026-11-03). This module never
+exception: it is on by default everywhere. This module never
 imports host adapters or project code.
 """
 
@@ -28,7 +28,6 @@ FEATURES = (
     "build-telemetry",
     "project-index",
     "context-map",
-    "storm",
 )
 _FEATURE_SET = frozenset(FEATURES)
 _DESKTOP_HOSTS = frozenset(
@@ -39,9 +38,9 @@ _DESKTOP_HOSTS = frozenset(
 # launches Core directly and may attach to the engine bundled with Desktop.
 _PRODUCT_HOSTS = _DESKTOP_HOSTS | frozenset({"agentlas-terminal"})
 _DESKTOP_DEFAULT_FEATURES = frozenset(
-    {"project-bootstrap", "project-index", "memory-hooks", "context-map", "storm", "auto-update"}
+    {"project-bootstrap", "project-index", "memory-hooks", "context-map", "auto-update"}
 )
-# Owner decision 2026-11-03: memory is on by default on every host, independent
+# memory is on by default on every host, independent
 # of One. An OFF saved before that decision is ignored once; a choice saved
 # afterwards carries this marker and is honored.
 _DEFAULT_ON_FEATURES = frozenset({"memory-hooks"})
@@ -67,7 +66,7 @@ def _agentlas_dir(home: str | os.PathLike[str] | None) -> Path:
     engine-wide rule applies: ``AGENTLAS_HOME`` when set, else ``~/.agentlas``
     (the same rule as auth.auth_home and workforce.goal_binding). Reading
     ``Path.home()`` alone wrote a sandboxed or test run's preference into the
-    real ``~/.agentlas/engine-features.json`` (measure/02 §2).
+    real ``~/.agentlas/engine-features.json``.
     """
 
     if home is not None:
@@ -328,10 +327,9 @@ def feature_enabled(
 
 
 def storm_enabled(*, runtime: str | None = None) -> bool:
-    """Apply the explicit product host default without overriding an opt-out."""
-    product_host = str(runtime or "").strip().lower() in _PRODUCT_HOSTS
-    environment = {**os.environ, "AGENTLAS_HOST_RUNTIME": "desktop"} if product_host else None
-    return feature_enabled("storm", environ=environment)
+    """Storm runs belong to the Agentlas apps (Desktop, Terminal); there is no public storm command or switch."""
+    hosts = {str(runtime or "").strip().lower(), str(os.environ.get("AGENTLAS_HOST_RUNTIME") or "").strip().lower()}
+    return bool(hosts & _PRODUCT_HOSTS)
 
 
 def _write_config(path: Path, document: dict[str, Any]) -> None:

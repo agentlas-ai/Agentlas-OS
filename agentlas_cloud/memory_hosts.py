@@ -1,13 +1,8 @@
 """One table for every host the Agentlas memory hook speaks to.
 
-The same host list used to live in four hand lists: the hook's argparse
-choices, its empty-output set, and its output-format if-chain in
-``agentlas_cloud/memory_hook.py``, plus the installer's ``SUPPORTED_HOSTS``,
-detection if-chain, and installer dispatch in
-``scripts/install-memory-hooks.py``. Adding a host meant finding all of them,
-and missing one produced a host that could be selected but not answered, or
-installed but never auto-detected. This table is now the only place a host is
-described; both consumers derive their lists from it.
+The hook's argparse choices, its empty-output set, and its output-format
+choice in ``agentlas_cloud/memory_hook.py`` all derive from this table, so a
+host cannot be selectable but unanswered.
 
 ``contracts/runtime-registry.json`` (read by ``runtime_registry.py``) stays
 the canonical registry for onboarding data — instruction file, hook file and
@@ -36,55 +31,19 @@ class MemoryHookHost:
     #   cache-file            written to the workspace cache; stdout stays empty
     #   plain                 capsule verbatim (OpenCode plugin, raw/debug)
     capsule_style: str
-    # True when scripts/install-memory-hooks.py owns this host's hook assets.
-    # Claude/Codex hooks arrive through the plugin channel, not that script.
-    installable: bool = False
-    # Detection inputs for the installer's `--hosts auto` mode. A host is
-    # detected when ANY env var is set, ANY binary is on PATH, or ANY
-    # home-relative directory exists.
-    detect_env: tuple[str, ...] = ()
-    detect_binaries: tuple[str, ...] = ()
-    detect_dirs: tuple[str, ...] = ()
 
 
 MEMORY_HOOK_HOSTS: tuple[MemoryHookHost, ...] = (
     MemoryHookHost("claude", "{}", "hook-specific-output"),
     MemoryHookHost("codex", "{}", "hook-specific-output"),
-    MemoryHookHost(
-        "antigravity",
-        "{}",
-        "inject-steps",
-        installable=True,
-        detect_env=("HEPHAESTUS_FORCE_ANTIGRAVITY",),
-        detect_dirs=(
-            ".gemini/antigravity",
-            ".gemini/antigravity-ide",
-            ".gemini/antigravity-cli",
-        ),
-    ),
-    MemoryHookHost(
-        "grok",
-        "{}",
-        "cache-file",
-        installable=True,
-        detect_binaries=("grok",),
-        detect_dirs=(".grok",),
-    ),
-    MemoryHookHost(
-        "opencode",
-        "",
-        "plain",
-        installable=True,
-        detect_binaries=("opencode",),
-        detect_dirs=(".config/opencode",),
-    ),
+    MemoryHookHost("antigravity", "{}", "inject-steps"),
+    MemoryHookHost("grok", "{}", "cache-file"),
+    MemoryHookHost("opencode", "", "plain"),
     MemoryHookHost("raw", "", "plain"),
 )
 
-# Order matters twice: argparse renders choices in this order, and the
-# installer's auto-detection reports hosts in table order.
+# argparse renders choices in this order.
 HOST_CHOICES: tuple[str, ...] = tuple(spec.id for spec in MEMORY_HOOK_HOSTS)
-INSTALLABLE_HOSTS: tuple[str, ...] = tuple(spec.id for spec in MEMORY_HOOK_HOSTS if spec.installable)
 
 _BY_ID: dict[str, MemoryHookHost] = {spec.id: spec for spec in MEMORY_HOOK_HOSTS}
 _RAW = _BY_ID["raw"]

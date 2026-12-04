@@ -1,6 +1,6 @@
 ---
 name: agentlas-core-engine-meta-agent
-description: "Use when creating a single Agentlas agent, creating a multi-agent team, or packaging an existing local/external agent into Agentlas architecture. Make sure to use this for /meta-agent requests."
+description: "Use when creating a single Agentlas agent, creating a multi-agent team, or packaging an existing local/external agent into Agentlas architecture."
 ---
 
 # Agentlas Core Engine Meta-Agent
@@ -29,7 +29,7 @@ description: "Use when creating a single Agentlas agent, creating a multi-agent 
    AGENTS.md, and terminal adapters. For teams, expose the orchestrator/HQ
    command and route workers through HQ unless direct worker commands were
    requested.
-10. Resolve `ENGINE` using `/hep-build` Step 0, then verify the generated
+10. Resolve `ENGINE` using `/agentlas-build` Step 0, then verify the generated
     `PACKAGE_ROOT` with `bash "$ENGINE/scripts/verify-generated-package.sh"
     "$PACKAGE_ROOT"` and `bash "$ENGINE/scripts/verify-team-package.sh"
     "$PACKAGE_ROOT"`. Run the public safety gate from the output repository:

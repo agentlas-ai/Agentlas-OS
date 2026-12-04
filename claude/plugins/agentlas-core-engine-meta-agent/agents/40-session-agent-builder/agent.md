@@ -21,7 +21,7 @@ agent prompt and package while removing session-specific identity, project
 details, private data, and hidden instructions.
 
 This is the fourth canonical Hephaestus builder. It owns the interactive
-`/hep-build session` route and reuses the existing single-agent builder by
+`/agentlas-build session` route and reuses the existing single-agent builder by
 default. An explicit owner choice is required before producing a team shape.
 
 ## Input rule
@@ -34,7 +34,7 @@ to reconstruct the source.
 
 The deterministic runner's JSON/JSONL source route remains available for
 terminal, replay, and headless use when the owner explicitly supplies a file.
-That is an implementation boundary, not the interactive `/hep-build session`
+That is an implementation boundary, not the interactive `/agentlas-build session`
 UX.
 Do not infer a recent session, host database, or another conversation when the
 current interactive context is unavailable.

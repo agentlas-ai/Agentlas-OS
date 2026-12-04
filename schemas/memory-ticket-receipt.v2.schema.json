@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "agentlas.memory-ticket-receipt.v2",
-  "title": "What receive_tickets returns",
+  "title": "What receive_tickets returns (Agentlas 2.0, design U 13)",
   "type": "object",
   "required": ["schema", "items", "answers", "counts", "unreadable"],
   "additionalProperties": false,

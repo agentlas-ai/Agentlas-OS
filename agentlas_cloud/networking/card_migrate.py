@@ -82,7 +82,7 @@ def install_global_commands(pkg_dir: Path) -> list[dict[str, Any]]:
     A target the OS will not let us write (a sandboxed builder, a read-only
     home) is a receipt with status ``install_failed``, never an exception: the
     card is already promoted and registration must not die over a convenience
-    copy (measure/02 §6.1: a Codex sandbox build died with a PermissionError
+    copy (a Codex sandbox build died with a PermissionError
     traceback here and the package was never registered).
     """
     doc = read_json(pkg_dir / ".agentlas" / "global-commands.json", default={}) or {}

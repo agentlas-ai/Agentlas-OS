@@ -187,7 +187,7 @@ def safe_store_key(owner: "OwnerScope | str | None", agent_id: str | None = None
     only, so ':' ('host:claude'), dots, trailing spaces and case-only differences cannot occur or collide.
     An OwnerScope is both the name and the id; a bare string is only the slug. The desktop adds a '-<id6>' suffix when a folder
     is owned by another agent (decided from owner.json on disk); this function never looks at the disk and
-    creates nothing. The shared test vectors live in contracts/test-vectors/safe-store-key-vectors.json.
+    creates nothing.
     """
     slug = owner.owner_id if isinstance(owner, OwnerScope) else owner
     slug = slug if isinstance(slug, str) else ""

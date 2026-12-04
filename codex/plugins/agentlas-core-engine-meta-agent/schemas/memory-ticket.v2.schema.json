@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "agentlas.memory-ticket.v2",
-  "title": "memory_ticket tool input",
+  "title": "memory_ticket tool input (Agentlas 2.0, design U 13)",
   "description": "One call = 1 to 5 tickets. Only action, scope and text are needed; everything else is read as far as it is filled (a missing en, source or kind is not an error). The receiver is agentlas_cloud/memory_curation_v2.receive_tickets.",
   "type": "object",
   "required": ["tickets"],

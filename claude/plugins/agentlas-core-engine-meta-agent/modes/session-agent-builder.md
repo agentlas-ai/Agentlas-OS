@@ -1,6 +1,6 @@
 # Session Agent Builder
 
-Use this route when an owner invokes `/hep-build session` in an interactive
+Use this route when an owner invokes `/agentlas-build session` in an interactive
 host and wants the current conversation turned into a reusable Agentlas agent.
 The current host conversation is the primary input. An exported JSON or JSONL
 file is an optional automation/terminal input, not a prerequisite for the
@@ -72,7 +72,7 @@ session preview|merge|ir|compile --input <export>
 ```
 
 That lower-level route validates, sanitizes, hashes, and merges the files. It
-must not be presented as the required input for an interactive `/hep-build
+must not be presented as the required input for an interactive `/agentlas-build
 session` request, and it must not cause the host to ask for a JSON export when
 the current conversation is available.
 

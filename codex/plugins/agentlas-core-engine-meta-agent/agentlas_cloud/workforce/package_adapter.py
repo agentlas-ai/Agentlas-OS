@@ -201,7 +201,7 @@ def _safe_source_snapshot(root: Path) -> tuple[tuple[PackageFile, ...], tuple[st
 
     One credential-named file, one file holding secret-like material, or one
     link inside the package used to refuse the whole package (owner decision
- leave that file out, register the rest, say which file). Such a file
+    leave that file out, register the rest, say which file). Such a file
     is now left out of the snapshot — it is never copied, hashed or read again
     — and named in the returned advisories by path only. A link is still never
     followed. The root and its ancestors must still be real directories, and
@@ -687,7 +687,7 @@ def _derived_team_graph(
     """The team graph when no file names the manager: derive it from the members.
 
     Neither the builder template nor the contract check asks for a manager field, so
-    every model-built team (measure/02 §4: 2 of 2) registered with
+    every model-built team registered with
     `team_graph_not_authoritative` and never appeared in local search. The members
     are real files in the snapshot; only who leads is inferred: the member named
     like a lead, else the first member in sorted order. `authoritative` stays false

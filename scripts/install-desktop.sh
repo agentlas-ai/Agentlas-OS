@@ -113,8 +113,7 @@ if [ "$os" = "Darwin" ]; then
   # The sha512 above comes from the same release as the asset: it catches a
   # broken download, not a replaced one. So pin the signer, not just "signed"
   # (plain --verify accepts any signature, ad-hoc included). This is the app's
-  # own designated requirement, the same string agentlas_cloud/desktop_repair.py
-  # DESKTOP_REQUIREMENT checks. curl + ditto set no quarantine flag, so
+  # own designated requirement. curl + ditto set no quarantine flag, so
   # Gatekeeper never looks at the app unless it is asked here.
   desktop_requirement='identifier "com.agentlas.desktop" and anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[subject.OU] = "F469CGM7T5"'
   codesign --verify --deep --strict -R="$desktop_requirement" "$app" >/dev/null 2>&1 \

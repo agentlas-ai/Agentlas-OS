@@ -7,9 +7,9 @@ an Agentlas-compatible agent or agent-team repository.
 
 1. Read root `AGENTS.md`.
 2. Read `.agentlas/mode-map.json`.
-3. Run mode classification using `.agents/skills/mode-classification/SKILL.md`.
+3. Run mode classification using `runtime-support/skills/mode-classification/SKILL.md`.
 4. If package-shaping details are missing, run
-   `.agents/skills/clarify-question-loop/SKILL.md`.
+   `runtime-support/skills/clarify-question-loop/SKILL.md`.
 5. Pick exactly one core team member:
    - `10-single-agent-builder`;
    - `20-multi-agent-team-builder`;
@@ -34,9 +34,9 @@ an Agentlas-compatible agent or agent-team repository.
 8. Read the generated package's `.agentlas/memory-map.json` when repairing
    an existing package; create it from the contract for a new package.
 9. Select relevant skills from `.agents/skills`.
-10. Use `.agents/skills/agentlas-auto-activation/SKILL.md` when local project
+10. Use `runtime-support/skills/agentlas-auto-activation/SKILL.md` when local project
    continuity or `.agentlas` activation is part of the output.
-11. Resolve `ENGINE` using `/hep-build` Step 0, then verify the generated
+11. Resolve `ENGINE` using `/agentlas-build` Step 0, then verify the generated
     `PACKAGE_ROOT` with `bash "$ENGINE/scripts/verify-generated-package.sh"
     "$PACKAGE_ROOT"` and `bash "$ENGINE/scripts/verify-team-package.sh"
     "$PACKAGE_ROOT"`. Run the public safety gate from the output repository:

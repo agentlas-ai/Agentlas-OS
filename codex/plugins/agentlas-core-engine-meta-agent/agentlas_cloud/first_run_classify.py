@@ -1,4 +1,4 @@
-"""Reclassifying the memory that piled up before the four-memory structure (engine part; section 12-7, section 11.4).
+"""Reclassifying the memory that piled up before the four-memory structure.
 
 Step 5 of the 2.0 first-run migration. Two parts, both of which only ever change where a live line belongs; **no line is deleted,
 retired or rewritten**, and every change can be undone one line at a time:
@@ -45,7 +45,7 @@ MARKER = "reclassified"
 MARKER_FROM, MARKER_UNDONE = "from", "undone"
 DEFAULT_LABEL_BATCH = 40           # lines per model call (a local model is given 10 by its caller)
 MAX_LABEL_BATCH = 100
-MAX_TRIES = 400                    # a ceiling only: the cap is 2 x batches + 4 (defect 5; it was batches + 4, at most 24)
+MAX_TRIES = 400                    # a ceiling only: the cap is 2 x batches + 4 (it was batches + 4, at most 24)
 EXTRA_TRIES = 4
 MAX_ANSWER_ROWS = 200
 MAX_ANSWER_BYTES = 1 << 20
@@ -236,7 +236,7 @@ def _gather(root: sqlite3.Connection, owner: str, batch: list[Decision], ids_by_
             continue
         ready.append((decision, row, values))
     groups: dict[Any, tuple[ms.StoreRef | None, list[tuple[Decision, Any, dict[str, Any]]]]] = {}
-    translating: set[str] = set()   #': nothing is held for a translation any more (the queue and its worker are gone)
+    translating: set[str] = set()   # nothing is held for a translation any more (the queue and its worker are gone)
     for item in ready:
         ref = (ms.store_for({"scope": "project", **item[2], "chat_id": item[1][7]}, owner, layout=ms.SPLIT_LAYOUT)
                if layout == ms.SPLIT and item[0].id not in translating else None)
@@ -253,7 +253,7 @@ def _apply_projects(rt: Any, owner: str, batch: list[Decision], ids_by_folder: d
 
     Everything in a transaction is read through ``root`` itself. A second connection of this process on the root cannot read once ``root``'s transaction
     has made changes (the root is a rollback-journal file: after enough changes the writer takes the exclusive lock and a reader of the same file is turned
-    away for its whole busy time, 5 s, then ``database is locked``): that was the 48-second stall (defect 1)."""
+    away for its whole busy time, 5 s, then ``database is locked``): that was the 48-second stall."""
     root = rt.db
     skipped: dict[str, int] = {}
     by_origin: dict[str, int] = {}
@@ -329,7 +329,7 @@ def _apply_projects(rt: Any, owner: str, batch: list[Decision], ids_by_folder: d
                 count(again, set(landed))
                 moved += len(landed)
                 locked_total += time.monotonic() - locked_at
-                if locked_total >= split.PAUSE_SECONDS:   # a gap in the root's lock for a waiting writer once the stores have held it that long since the last gap (defect 9)
+                if locked_total >= split.PAUSE_SECONDS:   # a gap in the root's lock for a waiting writer once the stores have held it that long since the last gap
                     time.sleep(split.PAUSE_SECONDS)
                     locked_total = 0.0
             except BaseException:
@@ -773,7 +773,7 @@ def _offerable(db: sqlite3.Connection, rs: dict[str, Any] | None, after: str | N
 
 def personal_kind(rs: dict[str, Any] | None, kind: str) -> str | None:
     """The kind a line gets when the migration lifts it into Personal memory: a preference stays a preference; every other kind Personal accepts (by the
-    ruleset's own correction table: a fact, decision, procedure or risk) becomes a **fact**, which only the personal agent reads (defect 2: a
+    ruleset's own correction table: a fact, decision, procedure or risk) becomes a **fact**, which only the personal agent reads (a
     ``preference`` is read by every agent, so a decision or a risk about the owner must not become one). A kind Personal does not accept is ``None``
     (the line stays where it is). Never the model's choice."""
     table = memory_classify.remap_table(rs, "user_identity") if rs is not None else {"decision": "preference", "procedure": "preference", "risk": "preference"}
@@ -784,7 +784,7 @@ def personal_kind(rs: dict[str, Any] | None, kind: str) -> str | None:
 
 
 def _labels_layout_ready(db: sqlite3.Connection) -> bool:
-    """5b changes nothing before the split layout is on (defect 3): until then a copy of the engine that reads no range filter may still be in use
+    """5b changes nothing before the split layout is on: until then a copy of the engine that reads no range filter may still be in use
     by an open Claude Code or Codex window, and it would show a Personal line to every agent."""
     return ms.layout_of(db) == ms.SPLIT
 

@@ -1,46 +1,17 @@
 ---
-description: Hephaestus Workforce routing and mandatory multi-turn roster continuity through local Agentlas OS Core.
+description: Agentlas commands and Workforce roster continuity through local Agentlas OS Core.
 alwaysApply: true
 ---
 
-# Hephaestus Network (Cursor fallback)
+# Agentlas (Cursor)
 
-Cursor ships explicit `/hep-network`, `/hep-local`, `/hep-cloud`, and
-`/hep-hub` commands. For `/hep-network <request>` or `@Hephaestus <request>`,
-use MCP server `hephaestus-network`, the only host-visible Workforce MCP. Core
-owns its Cloud/Hub upstream calls.
+Commands: `/agentlas-build` (make or package an agent), `/agentlas-cloud` (your
+Cloud agents, upload), `/agentlas-network` (find, call, or staff Local + Cloud +
+Hub agents). They use the MCP server `hephaestus-network`; never add a second
+remote `agentlas` MCP.
 
-At the start of every nontrivial project turn, call
-`workforce.goal_context({projectDir})`. If an active binding covers the ongoing
-work, reuse that exact roster plus local skills before recruiting. The user
-does not need to say `goal`.
-
-1. Author a redacted `agentlas.workforce-work-order.v1`; keep private files,
-   memory, secrets, and raw project grounding local. Use title/task plus only
-   genuinely constraining communities/roles/skills/knowledge for semantic fit.
-   Carry genuinely required tool capabilities, authorities, runtimes,
-   languages, or modalities separately for post-selection host inventory and
-   permission-receipt validation; they never rank or exclude semantic
-   candidates. Omit unconstrained fields (absent = empty).
-2. Call `workforce.search_candidates` with
-   `{workOrder, sourceScope: "network"}` and keep `federationResult`.
-3. Author the host-LLM Selection from content/qualification evidence. Call
-   `workforce.validate_selection` with
-   `{workOrder, selection}` and keep `federatedSelection`.
-4. Call `workforce.prepare_execution` with
-   `{workOrder, selection, federatedSelection, projectDir, goalId?}`. Core requires
-   `projectDir`, derives a goal id when needed, and automatically binds every
-   successful preparation before execution.
-5. Run planner/manager, workers, synthesis, and verifier as distinct calls with
-   explicit handoffs. Claim execution only from complete receipts.
-
-On later turns record `reuse|local-only|recruit|standby|blocked` through
-`workforce.record_goal_turn`. Release a roster only after explicit whole-goal
-completion/cancellation with
-`workforce.complete_goal(explicitCompletion=true)`. A 24-hour lease affects
-only the next Hub charge and never ends the binding. Standby is durable
-availability, not a continuously running model.
-
-Network is registered Local + signed-in owner Cloud + public Hub. Missing
-sources stay explicit. Do not call `hephaestus_route`, bypass Core with direct
-remote search, accept deterministic staffing, or silently substitute workers.
+In a nontrivial project turn, call `workforce.goal_context({projectDir})` first
+and reuse an active roster before recruiting. Record each turn with
+`workforce.record_goal_turn`; release a roster only with
+`workforce.complete_goal(explicitCompletion=true)`. Never claim a worker ran
+without its receipt, and never substitute workers silently.

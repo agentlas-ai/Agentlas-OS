@@ -96,15 +96,7 @@ def call_agent_takedown_tool(name: str, arguments: dict[str, Any]) -> dict[str, 
 TAKEDOWN_TOOLS: list[dict[str, Any]] = [
     {
         "name": TAKEDOWN,
-        "description": (
-            "Take one of YOUR OWN published agents back down from the public Agentlas Hub. "
-            "Requires Agentlas OAuth sign-in and workspace write access. Omitted or false "
-            "confirm returns what would happen and asks the user; only confirm:true acts. "
-            "A hub-public package is soft-unpublished from Hub routing with its bytes retained "
-            "for audit and recovery; an owner-private package has its stored bytes removed. "
-            "Local installs are never touched. Refusals are exact and must be repeated as-is: "
-            "owner_only (not your agent), agent_not_found, source_unauthorized."
-        ),
+        "description": "Take one of your own published agents down (needs sign-in). Without confirm:true it only previews and asks. A Hub listing is soft-unpublished (bytes kept); an owner-private package has its stored bytes removed; local installs are untouched. Repeat refusals exactly: owner_only, agent_not_found, source_unauthorized.",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,

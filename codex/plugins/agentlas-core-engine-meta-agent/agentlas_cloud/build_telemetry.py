@@ -1,6 +1,6 @@
 """Anonymous, fail-silent build telemetry for the hep-build CLI surface.
 
-Contract (owner decision 2026-08-10):
+Contract:
 - Works in local, signed-out runs: nothing here reads auth state or tokens.
 - Invisible: no function in this module ever prints or raises. A telemetry
   bug, an offline machine, or a dead server kills ONLY the telemetry — the

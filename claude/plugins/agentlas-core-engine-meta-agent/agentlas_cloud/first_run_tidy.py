@@ -1,17 +1,17 @@
-"""The 2.0 first-run step ``tidy`` (Agentlas 2.0): converts and tidies what a 1.x memory store piled up. No model is called; no new table or column.
+"""The 2.0 first-run step ``tidy``: converts and tidies what a 1.x memory store piled up. No model is called; no new table or column.
 
 Seven units, each safe to call again, each in transactions that choose their rows again under the write lock (a kill between two batches leaves every
 batch whole or absent; the next call goes on from what is left; pending work is answered by the data, never by a table of progress of ours):
 
-  ``translation_queue`` rows of ``memory_translation_jobs`` still ``pending``. The worker that read them is gone ('), and the move used to keep a line in the root
+  ``translation_queue``  rows of ``memory_translation_jobs`` still ``pending``. The worker that read them is gone, and the move used to keep a line in the root
                          while a job for it was pending: with the queue left alone those lines would never move. Nothing reads a finished job either, but they are
                          a few hundred rows of provenance and are left.
   ``receipts``           ``memory_source_mappings``: the 1.x desktop's per-row receipts of the copy into this store. The one reader (the desktop's forget path,
                          ``purgeLegacyMemoryCopies``) now finds a legacy copy by the frozen row itself. Run only by a desktop that has that reader (it is the only caller).
-  ``hub_drawers`` the old per-agent drawers ``networking/hub-agents/<slug>/memory`` and the ``hub:<slug>`` rows of agents that were only called from the Hub.
+  ``hub_drawers``        the old per-agent drawers ``networking/hub-agents/<slug>/memory`` and the ``hub:<slug>`` rows of agents that were only called from the Hub.
                          A slug this computer has registered, or has a ``local-<slug>`` card for (the turn-start hook still reads such a drawer), is never touched; neither
                          is a drawer written in the last 24 hours.
-  ``removed_agents`` the rows of agents the DESKTOP names as removed (it knows its own agent list; the engine does not). Each is checked again here: an id that
+  ``removed_agents``     the rows of agents the DESKTOP names as removed (it knows its own agent list; the engine does not). Each is checked again here: an id that
                          has a folder on this computer is skipped. The removal itself is ``memory_split.forget_agent`` (rows, turns, views, search index, one path).
   ``turn_folders``       an old turn record (ticket and summary) that names no working folder gets ``project_path_hash`` (sha256 of the path, the value the hooks write now,
                          e17f83cc) when its operation row still carries the folder in its payload; no operation row or no folder = left empty, nothing is guessed. Turn records stay
@@ -52,7 +52,7 @@ STAMP_KEY = "first_run_stamp"
 STAMP_VERSION = 1
 CONVERTED_SCHEMA_VERSION = "2"   # the root's `schema_version` once it is converted: an engine that knows only "1" (1.2.96, 1.2.97) steps back (hook answers `{}`, nothing is written); this one and the 2.0 desktop accept both
 # How many rows one transaction may hold at most. The pacer (memory_split.BatchPacer) lowers the size to what keeps the write lock about 0.12 s.
-# Measured on the synthetic 1.x home of tests/test_first_run_tidy.py (see evidence/k5-prime/RESULT.md): the light rows (a job, a receipt) go several thousand per
+# Measured on a synthetic 1.x home: the light rows (a job, a receipt) go several thousand per
 # 0.12 s; a row that carries text or a vector is slower, so those units start lower. Reaching the cap only means "as big as one transaction may be".
 LIGHT_ROWS = 2000
 HEAVY_ROWS = 200
@@ -209,7 +209,7 @@ def _is_called_only(slug: str, registered: set[str], cards: list[Path]) -> bool:
 
 
 def unit_hub_drawers(rt: Any, over: Callable[[], bool], *, now: float | None = None) -> dict[str, Any]:
-    """ Drawers first (files), then the ``hub:`` rows of the same kind of agent. Idempotent: a second call finds neither."""
+    """Drawers first (files), then the ``hub:`` rows of the same kind of agent. Idempotent: a second call finds neither."""
     from . import memory_split as split
     from .networking.bootstrap import hub_agents_dir
     now = time.time() if now is None else now

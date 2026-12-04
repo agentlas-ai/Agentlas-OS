@@ -498,7 +498,7 @@ class LocalWorkforceRegistry:
         replay.update(self._routing_verdict(release_dir))
         if replay.get("routingStatusReason"):
             replay["remediation"] = (
-                f"Registered, but /hep-local will not staff it yet. Fix the above in "
+                f"Registered, but /agentlas-network will not staff it yet. Fix the above in "
                 f"{source_root}/.agentlas/routing-card.json, then run `workforce local-register` again."
             )
         return replay
@@ -756,7 +756,7 @@ class LocalWorkforceRegistry:
                         # command stops working until it is fixed.
                         registration["routingStatusReason"] = "; ".join(unavailable_reasons)
                         registration["remediation"] = (
-                            f"Registered, but /hep-local will not staff it yet. Fix the above in "
+                            f"Registered, but /agentlas-network will not staff it yet. Fix the above in "
                             f"{root}/.agentlas/routing-card.json, then run `workforce local-register` again."
                         )
                     atomic_write_json(stage / "registration.json", registration)
@@ -948,7 +948,7 @@ class LocalWorkforceRegistry:
         if not routing_eligible:
             updated["routingStatusReason"] = "; ".join(unavailable_reasons)
             updated["remediation"] = registration.get("remediation") or (
-                f"Registered, but /hep-local will not staff it yet. Fix the above in "
+                f"Registered, but /agentlas-network will not staff it yet. Fix the above in "
                 f"{registration.get('sourceRoot')}/.agentlas/routing-card.json, then run `workforce local-register` again."
             )
         atomic_write_json(release_dir / "profile.json", profile)
@@ -1545,8 +1545,8 @@ class LocalWorkforceRegistry:
                 raise KeyError("local_runtime_bundle_snapshot_drift")
         bundle["declarationSourceRefs"] = observe_declarations(source_owner,actor=str(record["agentDefinitionId"]),root=package_root,
             version=release_id,assets=declarations,assert_current=source_current)
-        # Agentlas 2.0: no drawer ledger row is written here any more. Its only reader (the Stop hook's borrowed-agent attribution) no longer
-        # runs (' 4), and an agent's memory is its own folder's, not `networking/hub-agents/<slug>`.
+        # no drawer ledger row is written here any more. Its only reader (the Stop hook's borrowed-agent attribution) no longer
+        # runs, and an agent's memory is its own folder's, not `networking/hub-agents/<slug>`.
         return bundle
 
     def events_after(self, cursor: int = 0) -> list[dict[str, Any]]:

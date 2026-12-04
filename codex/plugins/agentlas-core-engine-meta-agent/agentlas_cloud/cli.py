@@ -6,12 +6,10 @@ import math
 import os
 import platform
 import shutil
-import socket
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Mapping
-from urllib.parse import urlsplit
 
 from .runtime import (
     RuntimeBundleValidationError,
@@ -22,89 +20,15 @@ from .runtime import (
 )
 from .update import (
     UpdateUnavailableError,
-    _LOCAL_DIAGNOSTIC_RECEIPT,
-    _LOCAL_DIAGNOSTIC_SHA256,
-    _active_runtime_for_cached_updater,
-    _is_link,
-    _legacy_base_for_root,
-    _local_diagnostic_failure,
-    _read_json,
-    _verified_local_diagnostic,
     current_release,
     maybe_auto_update,
     maybe_print_update_notice,
-    reconcile_adapters,
+    maybe_refresh_host_plugins,
     run_update,
     write_python_shims,
 )
 from .safe_launch import module_command
 from .windows_console import no_console_window
-
-
-def _diagnostic_fallback_root() -> Path | None:
-    """Resolve only an owned legacy cache or pinned standalone adapter."""
-    try:
-        module = Path(__file__).resolve()
-        if len(module.parents) > 5:
-            candidate = module.parents[5]
-            for host in ("claude", "codex"):
-                expected = candidate / "host_adapters" / host / "plugins" / "agentlas-core-engine-meta-agent" / "agentlas_cloud" / "cli.py"
-                if module == expected:
-                    from .host_core import _identity
-                    _identity(candidate, Path.home().resolve(), host, "core")
-                    return candidate
-        root = _active_runtime_for_cached_updater()
-        if root is None or _legacy_base_for_root(root) is None:
-            return None
-        return root
-    except Exception:
-        return None
-
-
-def _cached_local_diagnostic() -> bytes | None:
-    root = _diagnostic_fallback_root()
-    return _verified_local_diagnostic(root) if root is not None else None
-
-
-def _local_diagnostic_available() -> bool:
-    root = Path(__file__).resolve().parent.parent
-    receipt = root / _LOCAL_DIAGNOSTIC_RECEIPT
-    if (root / "agentlas_cloud" / "networking" / "bench.py").is_file() or receipt.exists() or receipt.is_symlink():
-        return True
-    fallback = _diagnostic_fallback_root()
-    return fallback is not None and (_verified_local_diagnostic(fallback) is not None or _local_diagnostic_failure(fallback) is not None)
-
-
-def _run_local_diagnostic(suites: list[str]) -> dict[str, Any]:
-    root = Path(__file__).resolve().parent.parent
-    local = root / "agentlas_cloud" / "networking" / "bench.py"
-    receipt = root / _LOCAL_DIAGNOSTIC_RECEIPT
-    if receipt.exists() or receipt.is_symlink():
-        # A migrated copy is valid only while the preservation receipt and
-        # official bytes still agree. Never fall back to a different runtime.
-        if _is_link(receipt) or _read_json(receipt) != {
-            "schemaVersion": "agentlas.local-diagnostic-preservation.v1",
-            "release": current_release(root), "sha256": _LOCAL_DIAGNOSTIC_SHA256,
-            "status": "preserved",
-        }:
-            raise RuntimeError("local_diagnostic_unavailable")
-        source = _verified_local_diagnostic(root)
-        if source is None:
-            raise RuntimeError("local_diagnostic_unavailable")
-        namespace: dict[str, Any] = {"__name__": "agentlas_cloud.networking.bench", "__package__": "agentlas_cloud.networking"}
-        exec(compile(source, "<verified-local-diagnostic>", "exec"), namespace)
-        return namespace["run_bench"](suites)
-    if local.is_file():
-        from .networking.bench import run_bench
-        return run_bench(suites)
-    source = _cached_local_diagnostic()
-    if source is None:
-        raise RuntimeError("local_diagnostic_unavailable")
-    # This byte string is accepted only after an exact official SHA-256 match;
-    # compiling the verified bytes avoids a path replacement between check/use.
-    namespace: dict[str, Any] = {"__name__": "agentlas_cloud.networking.bench", "__package__": "agentlas_cloud.networking"}
-    exec(compile(source, "<verified-local-diagnostic>", "exec"), namespace)
-    return namespace["run_bench"](suites)
 
 
 def _build_telemetry_tracker(event: str, mode: str | None = None) -> Any:
@@ -134,15 +58,6 @@ def _finish_build_telemetry(
             tracker.finish(ok=ok, error_code=error_code, blocker_count=blocker_count)
     except Exception:
         pass
-
-
-RESEARCH_SEARCH_PROVIDERS = ("ddg-html", "news-rss", "github", "jina")
-RESEARCH_SEARCH_PROVIDER_MODULES = {
-    "ddg-html": "search.ddg_html",
-    "news-rss": "search.news_rss",
-    "github": "search.github_repos",
-    "jina": "search.jina",
-}
 
 
 class _ExplicitSingleValueAction(argparse.Action):
@@ -329,15 +244,6 @@ def _build_contract_command(args: argparse.Namespace) -> int:
         return _build_cli_error(args, "build_command_failed", activationAuthorized=False)
 
 
-RESEARCH_SEARCH_PROVIDER_HINTS = {
-    "ddg-html": "ddg_html",
-    "news-rss": "news_rss",
-    "github": "github",
-    "jina": "jina",
-}
-AGENTLAS_BROWSER_MODULE = "browser.agent_cli"
-
-
 _PROJECT_BOOTSTRAP_REMEDIES = {
     "unsafe_project_root":
         "This directory cannot be a project (home, filesystem root, or a system "
@@ -475,6 +381,17 @@ def _cli_work_brief(
     return resolved.brief, None, None
 
 
+def _add_ignored_research_flags(parser: argparse.ArgumentParser) -> None:
+    """Desktop and Terminal still pass these to route and stormbreaker run. The research engine is gone, so they
+    parse exactly as before and change nothing."""
+    ignored = "Ignored: the research engine was removed."
+    parser.add_argument("--research-evidence", action="store_true", help=ignored)
+    parser.add_argument("--research-loadout", choices=["auto", "safe", "public-web", "social", "browser", "full", "recommended"], help=ignored)
+    parser.add_argument("--research-depth", choices=["quick", "deep"], help=ignored)
+    parser.add_argument("--research-follow-results", type=int, help=ignored)
+    parser.add_argument("--research-variant", action="append", help=ignored)
+
+
 def _configure_stormbreaker_run_parser(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("query", nargs="?", help="Natural-language pipeline request")
     parser.add_argument("--decision-file", default=None, help="Run an existing route decision JSON instead of routing a query")
@@ -528,11 +445,7 @@ def _configure_stormbreaker_run_parser(parser: argparse.ArgumentParser) -> None:
         help="Maximum bounded repair/replan passes after the initial pipeline execution.",
     )
     parser.add_argument("--timeout", type=int, default=900, help="Per-packet executor timeout in seconds")
-    parser.add_argument("--research-evidence", action="store_true", help="Attach Research Engine receipts to research/planning packets.")
-    parser.add_argument("--research-loadout", default="safe", choices=["auto", "safe", "public-web", "social", "browser", "full", "recommended"], help="With --research-evidence, choose the detachable research module loadout or let Stormbreaker recommend one.")
-    parser.add_argument("--research-depth", default="quick", choices=["quick", "deep"], help="With --research-evidence, choose quick or deep follow-up reads.")
-    parser.add_argument("--research-follow-results", type=int, default=1, help="With --research-evidence, read the top N search results, bounded to 10.")
-    parser.add_argument("--research-variant", action="append", default=[], help="With --research-evidence, add a bounded query variant such as docs, github, reddit, threads, or news.")
+    _add_ignored_research_flags(parser)
 
 
 def _stormbreaker_result_exit_code(result: Mapping[str, Any]) -> int:
@@ -904,19 +817,14 @@ def _normalize_upload_alias(argv: list[str]) -> list[str]:
     destination is ever assumed.
     """
 
-    if argv and argv[0] in {"storm", "hep-storm", "hephaestus-storm", "agentlas-storm", "stormbreaker"}:
-        if len(argv) == 2 and argv[1] in {"on", "off", "status"}:
-            return ["features", argv[1], "storm"]
-        if argv[0] in {"storm", "hephaestus-storm", "agentlas-storm"}:
-            return ["hep-storm", *argv[1:]]
+    if argv and argv[0] in {"storm", "hephaestus-storm", "agentlas-storm"}:
+        return ["hep-storm", *argv[1:]]
     if len(argv) == 2 and argv[0] == "memory" and argv[1] in {"on", "off", "status"}:
         return ["features", argv[1], "memory-hooks"]
     if len(argv) >= 2 and argv[0] == "memory" and argv[1] in {"index", "search", "timeline"}:
         return ["memory-recall", *argv[1:]]
     if len(argv) == 3 and argv[:2] == ["context", "map"] and argv[2] in {"on", "off", "status"}:
         return ["features", argv[2], "context-map"]
-    if argv and argv[0] in {"hep-goal", "hephaestus-goal", "agentlas-goal"}:
-        return ["goal", *argv[1:]]
     if not argv or argv[0] not in {"hep-upload", "upload", "hephaestus-upload"}:
         return argv
     rewritten = ["publish"]
@@ -990,12 +898,9 @@ def main(argv: list[str] | None = None) -> int:
     session.add_argument("--skill", default=None, help="Candidate skill slug for promote")
     session.add_argument("--owner-approved", action="store_true", help=argparse.SUPPRESS)
 
-    # Internal only: host adapters continue to expose their existing hep-* and
-    # plugin names, while this diagnostic surface makes the commandId mapping
-    # observable and testable without making command IDs user-facing syntax.
     command_registry_cmd = sub.add_parser(
         "command",
-        help="Inspect the internal command identity registry",
+        help="Inspect the public command registry",
     )
     command_registry_sub = command_registry_cmd.add_subparsers(
         dest="command_registry_action",
@@ -1010,11 +915,11 @@ def main(argv: list[str] | None = None) -> int:
         "resolve",
         help="Resolve a host spelling to commandId and route",
     )
-    command_resolve.add_argument("name", nargs="+", help="Existing hep-*, agentlas-*, or host command spelling")
+    command_resolve.add_argument("name", nargs="+", help="A command spelling, such as agentlas-build or 'agentlas build session'")
     command_resolve.add_argument("--route", default=None, help="Optional explicit route, such as session")
     command_registry_sub.add_parser(
         "check",
-        help="Validate the registry, canonical bodies, and universal skill sources",
+        help="Validate the registry and its command bodies",
     )
 
     package_cmd = sub.add_parser("package", help="Package and statically review an agent folder for Cloud/Hub upload")
@@ -1090,17 +995,6 @@ def main(argv: list[str] | None = None) -> int:
         help="Update the verified runtime and every installed host adapter",
     )
     update.add_argument("--check", action="store_true", help="Only report whether a newer release is available")
-    update.add_argument("--scheduled", action="store_true", help=argparse.SUPPRESS)
-    update.add_argument(
-        "--remove-service",
-        action="store_true",
-        help="Remove the retired periodic update service if an older release installed it",
-    )
-    update.add_argument(
-        "--service-status",
-        action="store_true",
-        help="Report whether a retired periodic update service is still installed",
-    )
 
     host = sub.add_parser("host", help="Inspect or start a standalone Claude or Codex session, or register Antigravity or Grok")
     host.add_argument("host_action", choices=("status", "session", "install", "remove"))
@@ -1254,8 +1148,8 @@ def main(argv: list[str] | None = None) -> int:
     network_remove = network_sub.add_parser("remove-source", help="Unregister an indexed folder")
     network_remove.add_argument("path")
     network_sub.add_parser("reindex", help="Re-import cards from registered sources and rebuild registry.sqlite")
-    # A verified locally installed runner may be preserved across upgrades.
-    if _local_diagnostic_available():
+    # Maintainer checkouts carry the benchmark runner; release archives do not.
+    if (Path(__file__).resolve().parent / "networking" / "bench.py").is_file():
         network_bench = network_sub.add_parser("bench", help="Run the routing benchmark suites")
         network_bench.add_argument("--suite", action="append", required=True, help="Path to a user-provided .jsonl suite (repeatable)")
     network_grant = network_sub.add_parser("grant", help="Record a legacy capability grant")
@@ -1441,11 +1335,7 @@ def main(argv: list[str] | None = None) -> int:
     route.add_argument("--auto-run", action="store_true", help="When routing returns a pipeline execution_fabric, run it with Stormbreaker.")
     route.add_argument("--plan-only", action="store_true", help="Return the route/plan only, even when --auto-run is present.")
     route.add_argument("--background", action="store_true", help="With --auto-run, detach the Stormbreaker packet runner.")
-    route.add_argument("--research-evidence", action="store_true", help="With --auto-run, attach Research Engine receipts to research/planning packets.")
-    route.add_argument("--research-loadout", default="safe", choices=["auto", "safe", "public-web", "social", "browser", "full", "recommended"], help="With --research-evidence, choose the detachable research module loadout or let Stormbreaker recommend one.")
-    route.add_argument("--research-depth", default="quick", choices=["quick", "deep"], help="With --research-evidence, choose quick or deep follow-up reads.")
-    route.add_argument("--research-follow-results", type=int, default=1, help="With --research-evidence, read the top N search results, bounded to 10.")
-    route.add_argument("--research-variant", action="append", default=[], help="With --research-evidence, add a bounded query variant such as docs, github, reddit, threads, or news.")
+    _add_ignored_research_flags(route)
     route.add_argument(
         "--executor-command",
         default=None,
@@ -1464,28 +1354,6 @@ def main(argv: list[str] | None = None) -> int:
     route.add_argument("--max-workers", type=int, default=None, help="With --auto-run, maximum concurrent packet workers.")
     route.add_argument("--timeout", type=int, default=900, help="With --auto-run, per-packet executor timeout in seconds.")
 
-    goal = sub.add_parser("goal", help="Goal plan tree with KPI states (the engine behind /hep-goal)")
-    goal.add_argument("--project", default=".", help="Project folder that owns .agentlas/goal (default: current folder)")
-    goal.add_argument("--key", default=None, help="Idempotency key: a retried call with the same key returns the first receipt")
-    goal_sub = goal.add_subparsers(dest="goal_command", required=True)
-    goal_sub.add_parser("schema", help="Print the draft, operation, sample and shift shapes a model must follow")
-    goal_start = goal_sub.add_parser("start", help="Store a validated plan for a goal")
-    goal_start.add_argument("--goal-text", required=True, help="The owner's exact goal text")
-    goal_start.add_argument("--json", default="-", help="Plan draft JSON file, or - for stdin")
-    for name, help_text in (("plan-op", "Apply one plan operation"), ("kpi-define", "Add a tracking KPI without a target"),
-                            ("kpi-sample", "Record one KPI reading with source and evidence"), ("review", "Show the review table, or apply a strategy shift"),
-                            ("owner-answer", "Record the owner's answer to an infeasible or oscillation report"),
-                            ("status", "Plan, KPI states and open trigger"), ("refresh", "Re-evaluate with the clock only"),
-                            ("context", "The short block to add to the next turn (empty when it should stay silent)")):
-        sp = goal_sub.add_parser(name, help=help_text)
-        sp.add_argument("--goal-id", required=True)
-        if name in ("plan-op", "kpi-define", "kpi-sample"):
-            sp.add_argument("--json", default="-", help="Operation JSON file, or - for stdin")
-        if name == "review":
-            sp.add_argument("--json", default=None, help="Strategy shift JSON file (- for stdin); omit to only read the review table")
-        if name == "owner-answer":
-            sp.add_argument("--answer", required=True, choices=["continue", "adjust", "stop"])
-            sp.add_argument("--note", default="")
     stormbreaker = sub.add_parser("stormbreaker", help="Stormbreaker packet runner")
     stormbreaker_sub = stormbreaker.add_subparsers(dest="stormbreaker_command", required=True)
     stormbreaker_sub.add_parser(
@@ -1548,148 +1416,6 @@ def main(argv: list[str] | None = None) -> int:
     register_agent.add_argument("--character", default=None, help="One of the preset characters (default: picked from the slug)")
     register_agent.add_argument("--remove", default=None, metavar="SLUG", help="Remove a pointer folder this command made")
     register_agent.add_argument("--legacy-drawers", action="store_true", help="Count the old networking/hub-agents drawers and the ones that need registering (deletes nothing)")
-
-    hep_browser = sub.add_parser("hep-browser", help="Short Agentlas browser hardpoint command")
-    hep_browser.add_argument("target", nargs="*", help="URL(s) to open or task/search text")
-    hep_browser.add_argument("--url", action="append", default=[], help="Explicit http/https URL to read through Agentlas browser")
-    hep_browser.add_argument("--query", default=None, help="Task/search text when URLs are supplied")
-    hep_browser.add_argument("--provider", action="append", choices=RESEARCH_SEARCH_PROVIDERS, default=[], help="Search provider for query mode, repeatable")
-    hep_browser.add_argument("--variant", action="append", default=[], help="Search query variant, repeatable: official, docs, github, reddit, threads, news, or a short literal suffix")
-    hep_browser.add_argument("--depth", default="deep", choices=["quick", "deep"], help="Use deep browser follow-up reads by default")
-    hep_browser.add_argument("--follow-results", type=int, default=2, help="Read top N result URLs in query mode, bounded by request budget")
-    hep_browser.add_argument("--max-requests", type=int, default=None, help="Optional request budget for search and follow-up reads")
-    hep_browser.add_argument("--home", default=None, help="Networking home for hardpoint config and receipts")
-    hep_browser.add_argument("--raw-url", action="store_true", help="Do not normalize known app-shell URLs to human-facing entry URLs")
-    hep_browser.add_argument("--act", action="append", default=[], help="Browser automation instruction. If omitted, non-URL words after a URL become the instruction.")
-    hep_browser.add_argument("--read", action="store_true", help="Force read-only browser snapshot even when URL text includes extra words")
-    hep_browser.add_argument("--cdp", default=None, help="Pass a Chrome DevTools Protocol port or URL to agent-browser")
-    hep_browser.add_argument("--profile", default=None, help="Pass an agent-browser Chrome profile name/path")
-    hep_browser.add_argument("--auto-connect", action="store_true", help="Ask agent-browser to auto-connect to a running browser")
-    hep_browser.add_argument("--headed", action="store_true", help="Run agent-browser headed when it launches a browser")
-    hep_browser.add_argument("--keep-open", action="store_true", help="Keep the agent-browser session open after automation")
-    hep_browser.add_argument("--wait-ms", type=int, default=0, help="Wait after primitive actions before the final snapshot")
-    hep_browser.add_argument("--click", action="append", default=[], help="Click an explicit agent-browser selector/ref, for example @e1")
-    hep_browser.add_argument("--click-text", action="append", default=[], help="Find visible text and click it without requiring an LLM")
-    hep_browser_mode = hep_browser.add_mutually_exclusive_group()
-    hep_browser_mode.add_argument("--setup", action="store_true", help="Arm the approved npx agent-browser hardpoint recipe")
-    hep_browser_mode.add_argument("--check", action="store_true", help="Run one configured Agentlas browser hardpoint check")
-
-    research = sub.add_parser("research", help="Agentlas Research Engine phase-0 tools")
-    research_sub = research.add_subparsers(dest="research_command", required=True)
-    research_doctor = research_sub.add_parser("doctor", help="Diagnose research engine readiness without running modules")
-    research_doctor.add_argument("--home", default=None, help="Networking home to scan for research proof receipts")
-    research_status = research_sub.add_parser("status", help="Summarize research engine goal readiness without running modules")
-    research_status.add_argument("--home", default=None, help="Networking home to scan for research proof receipts")
-    research_credentials = research_sub.add_parser("credentials", help="Show secret-safe Reddit/Threads credential setup state")
-    research_credentials.add_argument("--home", default=None, help="Networking home to scan for research proof receipts")
-    research_social_fallbacks = research_sub.add_parser("social-fallbacks", help="Explain no-token Reddit/Threads/public-page fallback coverage")
-    research_social_fallbacks.add_argument("--home", default=None, help="Networking home to include local hardpoint config in readiness")
-    research_proofs = research_sub.add_parser("proofs", help="List research live proof receipts without running modules")
-    research_proofs.add_argument("--home", default=None, help="Networking home to scan for research proof receipts")
-    research_proofs.add_argument("--limit", type=int, default=50, help="Recent receipt summaries to include, max 200")
-    research_verify = research_sub.add_parser("verify", help="Run live public/browser checks and ready credentialed checks")
-    research_verify.add_argument("--home", default=None, help="Networking home for research receipts")
-    research_verify.add_argument("--skip-public", action="store_true", help="Skip public Reddit/Threads fallback checks")
-    research_verify.add_argument("--skip-browser", action="store_true", help="Skip browser hardpoint check")
-    research_verify.add_argument("--skip-credentialed", action="store_true", help="Skip credentialed Reddit/Threads checks even when configured")
-    research_verify.add_argument("--browser-url", default="https://example.com", help="Public URL to use for the browser hardpoint check")
-    research_hardpoints = research_sub.add_parser("hardpoints", help="List or configure approved local browser hardpoints")
-    research_hardpoints.add_argument("--home", default=None, help="Networking home for local hardpoint config")
-    hardpoint_action = research_hardpoints.add_mutually_exclusive_group()
-    hardpoint_action.add_argument("--arm", choices=["browser.agent_cli"], default="", help="Enable an approved hardpoint recipe")
-    hardpoint_action.add_argument("--disarm", choices=["browser.agent_cli"], default="", help="Disable a configured hardpoint")
-    research_hardpoints.add_argument("--recipe", choices=["npx-agent-browser"], default="npx-agent-browser", help="Approved recipe to arm")
-    research_sub.add_parser("modules", help="List detachable research modules and weights")
-    research_armory = research_sub.add_parser("armory", help="List research modules with local readiness checks")
-    research_armory.add_argument("--loadout", default="auto", choices=["auto", "safe", "public-web", "social", "browser", "full"])
-    research_armory.add_argument("--slot", default="", choices=["", "search", "reader", "platform", "browser"], help="Filter by module slot")
-    research_armory.add_argument("--home", default=None, help="Networking home to include local hardpoint config in readiness")
-    research_profile = research_sub.add_parser("profile", help="Compare loadout footprint, weight, and readiness without running modules")
-    research_profile.add_argument("--loadout", default="", choices=["", "auto", "safe", "public-web", "social", "browser", "full"])
-    research_profile.add_argument("--source", action="append", default=[], help="Optional source hint to consider for source-aware auto loadout, repeatable")
-    research_profile.add_argument("--home", default=None, help="Networking home to include local hardpoint config in readiness")
-    research_recommend = research_sub.add_parser("recommend", help="Recommend a detachable research loadout without running modules")
-    research_recommend.add_argument("query", nargs="+")
-    research_recommend.add_argument("--source", action="append", default=[], help="Optional source hint or URL to consider, repeatable")
-    research_recommend.add_argument("--home", default=None, help="Networking home to include local hardpoint config in readiness")
-    research_preflight = research_sub.add_parser("preflight", help="Preview recommended module mounts before running build research")
-    research_preflight.add_argument("query", nargs="+")
-    research_preflight.add_argument("--source", action="append", default=[], help="Optional source hint or URL to consider, repeatable")
-    research_preflight.add_argument("--loadout", default="recommended", choices=["auto", "safe", "public-web", "social", "browser", "full", "recommended"])
-    research_preflight.add_argument("--depth", default="quick", choices=["quick", "deep"])
-    research_preflight.add_argument("--follow-results", type=int, default=None, help="Override recommended follow-up read count")
-    research_preflight.add_argument("--variant", action="append", default=[], help="Override recommended query variants")
-    research_preflight.add_argument("--max-requests", type=int, default=None, help="Override recommended request budget")
-    research_preflight.add_argument("--max-weight", default="", choices=["", "light", "external_light", "adaptive_medium", "credentialed_medium", "browser_heavy"])
-    research_preflight.add_argument("--allow-module", action="append", default=[], help="Additional allowed module id, repeatable")
-    research_preflight.add_argument("--forbid-module", action="append", default=[], help="Forbidden module id, repeatable")
-    research_preflight.add_argument("--home", default=None, help="Networking home to include local hardpoint config in readiness")
-    research_bridge = research_sub.add_parser("bridge-contract", help="Describe browser hardpoint command contracts without running them")
-    research_bridge.add_argument("--module", default="", help="Browser module id to describe, for example browser.stagehand")
-    research_browser_candidates = research_sub.add_parser("browser-candidates", help="List source-backed browser hardpoint candidates without running them")
-    research_browser_candidates.add_argument("--module", default="", help="Browser module id to inspect, for example browser.agent_cli")
-    research_browser_candidates.add_argument("--query", default="", help="Optional task text for a read-only browser hardpoint recommendation")
-    research_browser_candidates.add_argument("--home", default=None, help="Networking home to include local hardpoint config in readiness")
-    research_bridge_check = research_sub.add_parser("bridge-check", help="Run one configured browser hardpoint against a URL")
-    research_bridge_check.add_argument("--module", required=True, help="Browser module id to check, for example browser.stagehand")
-    research_bridge_check.add_argument("--url", required=True, help="Public http/https URL to read through the hardpoint")
-    research_bridge_check.add_argument("--home", default=None, help="Networking home for research receipts")
-    research_platform = research_sub.add_parser("platform-contract", help="Describe Reddit/Threads platform cartridge contracts")
-    research_platform.add_argument("--module", default="", help="Platform module id to describe, for example platform.threads")
-    research_platform_check = research_sub.add_parser("platform-check", help="Run one selected Reddit/Threads platform cartridge")
-    research_platform_check.add_argument("--module", required=True, help="Platform module id to check, for example platform.threads")
-    research_platform_check.add_argument("--source", required=True, help="Platform source hint, for example threads:keyword:agent browser")
-    research_platform_check.add_argument("--home", default=None, help="Networking home for research receipts")
-    research_sub.add_parser("loadouts", help="List named research module loadouts")
-    research_plan = research_sub.add_parser("plan", help="Preview module routing without running network or browser work")
-    research_plan.add_argument("source_hints", nargs="*")
-    research_plan.add_argument("--query", default=None)
-    research_plan.add_argument("--search", action="store_true", help="Preview search:auto expansion for the query")
-    research_plan.add_argument("--provider", action="append", choices=RESEARCH_SEARCH_PROVIDERS, default=[], help="Search provider to preview, repeatable")
-    research_plan.add_argument("--variant", action="append", default=[], help="Search query variant, repeatable: official, docs, github, reddit, threads, news, or a short literal suffix")
-    research_plan.add_argument("--loadout", default="auto", choices=["auto", "safe", "public-web", "social", "browser", "full", "recommended"])
-    research_plan.add_argument("--depth", default="quick", choices=["quick", "deep"])
-    research_plan.add_argument("--max-weight", default=None, choices=["light", "external_light", "adaptive_medium", "credentialed_medium", "browser_heavy"])
-    research_plan.add_argument("--max-requests", type=int, default=None, help="Optional request budget for source expansion and follow-up reads")
-    research_plan.add_argument("--follow-results", type=int, default=0)
-    research_plan.add_argument("--home", default=None, help="Accepted for symmetry; plan does not write receipts")
-    research_plan.add_argument("--allow-module", action="append", default=[], help="Allowed module id, repeatable")
-    research_plan.add_argument("--forbid-module", action="append", default=[], help="Forbidden module id, repeatable")
-    research_read = research_sub.add_parser("read", help="Read explicit URLs through the lightweight research core")
-    research_read.add_argument("urls", nargs="+")
-    research_read.add_argument("--query", default=None)
-    research_read.add_argument("--loadout", default="auto", choices=["auto", "safe", "public-web", "social", "browser", "full", "recommended"])
-    research_read.add_argument("--depth", default="quick", choices=["quick", "deep"], help="quick stops at first usable reader; deep also mounts one configured browser snapshot when allowed.")
-    research_read.add_argument("--max-weight", default=None, choices=["light", "external_light", "adaptive_medium", "credentialed_medium", "browser_heavy"], help="Override the mounted loadout's module weight ceiling.")
-    research_read.add_argument("--max-requests", type=int, default=None, help="Optional request budget for source expansion and follow-up reads")
-    research_read.add_argument("--follow-results", type=int, default=0, help="Read the top N discovered result URLs after platform/search fallback, bounded to 10.")
-    research_read.add_argument("--home", default=None, help="Networking home for research receipts")
-    research_read.add_argument("--allow-module", action="append", default=[], help="Allowed module id, repeatable")
-    research_read.add_argument("--forbid-module", action="append", default=[], help="Forbidden module id, repeatable")
-    research_search = research_sub.add_parser("search", help="Search the web through an explicitly selected research module")
-    research_search.add_argument("query", nargs="+")
-    research_search.add_argument("--provider", choices=RESEARCH_SEARCH_PROVIDERS, default="ddg-html")
-    research_search.add_argument("--variant", action="append", default=[], help="Search query variant, repeatable: official, docs, github, reddit, threads, news, or a short literal suffix")
-    research_search.add_argument("--loadout", default="auto", choices=["auto", "safe", "public-web", "social", "browser", "full", "recommended"])
-    research_search.add_argument("--depth", default="quick", choices=["quick", "deep"], help="Use deep follow-up reads when browser modules are mounted.")
-    research_search.add_argument("--max-weight", default=None, choices=["light", "external_light", "adaptive_medium", "credentialed_medium", "browser_heavy"], help="Override the mounted loadout's module weight ceiling.")
-    research_search.add_argument("--max-requests", type=int, default=None, help="Optional request budget for source expansion and follow-up reads")
-    research_search.add_argument("--follow-results", type=int, default=0, help="Read the top N result URLs after search, bounded to 10.")
-    research_search.add_argument("--home", default=None, help="Networking home for research receipts")
-    research_search.add_argument("--allow-module", action="append", default=[], help="Additional allowed module id, repeatable")
-    research_search.add_argument("--forbid-module", action="append", default=[], help="Forbidden module id, repeatable")
-    research_gather = research_sub.add_parser("gather", help="Fan out search modules, then read top result URLs")
-    research_gather.add_argument("query", nargs="+")
-    research_gather.add_argument("--provider", action="append", choices=RESEARCH_SEARCH_PROVIDERS, default=[], help="Search provider to mount, repeatable. Defaults to the selected loadout.")
-    research_gather.add_argument("--variant", action="append", default=[], help="Search query variant, repeatable: official, docs, github, reddit, threads, news, or a short literal suffix")
-    research_gather.add_argument("--loadout", default="public-web", choices=["auto", "safe", "public-web", "social", "browser", "full", "recommended"])
-    research_gather.add_argument("--depth", default="quick", choices=["quick", "deep"], help="Use deep follow-up reads when browser modules are mounted.")
-    research_gather.add_argument("--max-weight", default=None, choices=["light", "external_light", "adaptive_medium", "credentialed_medium", "browser_heavy"], help="Override the mounted loadout's module weight ceiling.")
-    research_gather.add_argument("--max-requests", type=int, default=None, help="Optional request budget for source expansion and follow-up reads")
-    research_gather.add_argument("--follow-results", type=int, default=3, help="Read the top N result URLs after search, bounded to 10.")
-    research_gather.add_argument("--home", default=None, help="Networking home for research receipts")
-    research_gather.add_argument("--allow-module", action="append", default=[], help="Additional allowed module id, repeatable")
-    research_gather.add_argument("--forbid-module", action="append", default=[], help="Forbidden module id, repeatable")
 
     mcp = sub.add_parser("mcp", help="MCP integration")
     mcp_sub = mcp.add_subparsers(dest="mcp_command", required=True)
@@ -1902,9 +1628,10 @@ def main(argv: list[str] | None = None) -> int:
     workforce_goal_ledger.add_argument("--reason", default=None)
 
     args = parser.parse_args(_normalize_upload_alias(sys.argv[1:] if argv is None else list(argv)))
-    if args.command in {"hep-update", "update"} and args.scheduled:
-        # Legacy timers must be inert before any startup work.
-        return emit({"status": "skipped", "reason": "legacy_periodic_update_retired", "writeAttempted": False})
+    if args.command not in {"session", "command"}:
+        # An update is installed by the previous release's updater; this release's first command
+        # moves the owner's prepared host plugins (and the Codex skill alias) onto it.
+        maybe_refresh_host_plugins()
     if args.command == "memory-recall":
         from . import memory_recall
 
@@ -2016,7 +1743,7 @@ def main(argv: list[str] | None = None) -> int:
         from .feature_preferences import storm_enabled
 
         if not storm_enabled(runtime=args.runtime):
-            emit({"action": "stormbreaker_run", "status": "disabled", "error": "feature_disabled", "feature": "storm", "writeAttempted": False})
+            emit({"action": "stormbreaker_run", "status": "disabled", "error": "storm_app_only", "writeAttempted": False})
             return 2
     if args.command == "contract" and args.contract_command == "context-assess":
         return _build_context_assess_command(args)
@@ -2183,20 +1910,21 @@ def main(argv: list[str] | None = None) -> int:
                 fork_credits=args.fork_credits,
             )
         except UploadError as exc:
-            return emit({"status": "error", "code": exc.code, "error": str(exc)}) or 1
-        emit(result)
+            failure = {"status": "error", "code": exc.code, "error": str(exc)}
+            from .prompt_composition import upload_next
+            step = upload_next(failure, folder=args.folder, visibility=args.visibility, dry_run=args.dry_run,
+                               secret_review=bool(getattr(args, "secret_review", None)))
+            return emit({**failure, **({"next": step} if step else {})}) or 1
+        from .prompt_composition import upload_next
+        step = upload_next(result, folder=args.folder, visibility=args.visibility, dry_run=args.dry_run,
+                           secret_review=bool(getattr(args, "secret_review", None)))
+        emit({**result, **({"next": step} if step else {})})
         return 1 if result.get("status") == "blocked" else 0
     if args.command == "read-agent-file":
         return emit(read_agent_file(args.folder, args.path))
     if args.command == "doctor":
         return emit(run_doctor())
     if args.command in {"hep-update", "update"}:
-        # Legacy scheduler cleanup is a shared-host operation. A standalone
-        # update must never retire or alter it without an ownership contract.
-        if args.remove_service or args.service_status:
-            emit({"status": "blocked", "error": "standalone_service_management_unavailable", "writeAttempted": False})
-            return 2
-        from .update import UpdateUnavailableError, run_update
         try:
             result = run_update(check_only=args.check)
         except UpdateUnavailableError as exc:
@@ -2606,17 +2334,12 @@ def main(argv: list[str] | None = None) -> int:
         if args.network_command == "reindex":
             return emit(networking.reindex())
         if args.network_command == "bench":
-            suites = args.suite
-            try:
-                report = _run_local_diagnostic(suites)
-            except RuntimeError as exc:
-                if str(exc) != "local_diagnostic_unavailable":
-                    raise
-                local_root = Path(__file__).resolve().parent.parent
-                receipt = local_root / _LOCAL_DIAGNOSTIC_RECEIPT
-                root = local_root if receipt.exists() or receipt.is_symlink() else (_diagnostic_fallback_root() or local_root)
-                emit({"status": "blocked", "reason": _local_diagnostic_failure(root) or "local_diagnostic_unavailable"})
+            # The benchmark is a maintainer-only file; release archives do not carry it.
+            if not (Path(__file__).resolve().parent / "networking" / "bench.py").is_file():
+                emit({"status": "blocked", "reason": "local_diagnostic_unavailable"})
                 return 2
+            from .networking.bench import run_bench
+            report = run_bench(args.suite)
             emit(report)
             return 0 if report["passed"] else 1
         if args.network_command == "grant":
@@ -3265,215 +2988,6 @@ def main(argv: list[str] | None = None) -> int:
                     **refusal_fields(exc),
                 }
             ) or 2
-    if args.command == "research" and args.research_command == "read":
-        from .research import run_research
-
-        request = _resolve_recommended_research_request(
-            {
-                "query": args.query or "Read explicit web sources",
-                "source_hints": args.urls,
-                "loadout": args.loadout,
-                "depth": args.depth,
-                "max_weight": args.max_weight,
-                "follow_results": args.follow_results,
-                "max_cost": _max_cost_from_args(args),
-                "allowed_modules": args.allow_module,
-                "forbidden_modules": args.forbid_module,
-            },
-            home=args.home,
-        )
-        return emit(
-            run_research(
-                request,
-                home=args.home,
-            )
-        )
-    if args.command == "research" and args.research_command == "plan":
-        from .research import run_research_plan
-
-        query = args.query or " ".join(args.source_hints).strip()
-        provider_modules = [_research_search_provider_module(provider) for provider in args.provider]
-        source_hints = list(args.source_hints)
-        if args.search:
-            if args.provider:
-                source_hints = [f"search:{_research_search_provider_hint(provider)}:{query}" for provider in args.provider]
-            else:
-                source_hints = [f"search:auto:{query}"] if query else []
-        request = _resolve_recommended_research_request(
-            {
-                "query": query or "Preview research plan",
-                "intent": "plan",
-                "source_hints": source_hints,
-                "loadout": args.loadout,
-                "depth": args.depth,
-                "max_weight": args.max_weight,
-                "follow_results": args.follow_results,
-                "query_variants": args.variant,
-                "max_cost": _max_cost_from_args(args),
-                "allowed_modules": _dedupe(args.allow_module + provider_modules),
-                "forbidden_modules": args.forbid_module,
-            },
-            home=args.home,
-            allow_override_fields={"query_variants", "max_cost"},
-        )
-        return emit(run_research_plan(request))
-    if args.command == "research" and args.research_command == "search":
-        from .research import run_research
-
-        query = " ".join(args.query).strip()
-        provider_id = _research_search_provider_hint(args.provider)
-        provider_module = _research_search_provider_module(args.provider)
-        request = _resolve_recommended_research_request(
-            {
-                "query": query,
-                "intent": "search",
-                "source_hints": [f"search:{provider_id}:{query}"],
-                "loadout": args.loadout,
-                "depth": args.depth,
-                "max_weight": args.max_weight,
-                "follow_results": args.follow_results,
-                "query_variants": args.variant,
-                "max_cost": _max_cost_from_args(args),
-                "allowed_modules": _dedupe(args.allow_module + [provider_module]),
-                "forbidden_modules": args.forbid_module,
-            },
-            home=args.home,
-            allow_override_fields={"query_variants", "max_cost"},
-        )
-        return emit(run_research(request, home=args.home))
-    if args.command == "research" and args.research_command == "gather":
-        from .research import run_research
-
-        query = " ".join(args.query).strip()
-        provider_modules = [_research_search_provider_module(provider) for provider in args.provider]
-        source_hints = (
-            [f"search:{_research_search_provider_hint(provider)}:{query}" for provider in args.provider]
-            if args.provider
-            else [f"search:auto:{query}"]
-        )
-        request = _resolve_recommended_research_request(
-            {
-                "query": query,
-                "intent": "gather",
-                "source_hints": source_hints,
-                "loadout": args.loadout,
-                "depth": args.depth,
-                "max_weight": args.max_weight,
-                "follow_results": args.follow_results,
-                "query_variants": args.variant,
-                "max_cost": _max_cost_from_args(args),
-                "allowed_modules": _dedupe(args.allow_module + provider_modules),
-                "forbidden_modules": args.forbid_module,
-            },
-            home=args.home,
-            allow_override_fields={"query_variants", "max_cost"},
-        )
-        return emit(run_research(request, home=args.home))
-    if args.command == "research" and args.research_command == "modules":
-        from .research.engine import default_registry
-
-        return emit(
-            {
-                "schema": "agentlas.research.modules.v0",
-                "modules": default_registry().module_manifests(),
-            }
-        )
-    if args.command == "research" and args.research_command == "doctor":
-        from .research import run_research_doctor
-
-        return emit(run_research_doctor(home=args.home))
-    if args.command == "research" and args.research_command == "status":
-        from .research import run_research_status
-
-        return emit(run_research_status(home=args.home))
-    if args.command == "research" and args.research_command == "credentials":
-        from .research import run_research_credentials
-
-        return emit(run_research_credentials(home=args.home))
-    if args.command == "research" and args.research_command == "social-fallbacks":
-        from .research import run_research_social_fallbacks
-
-        return emit(run_research_social_fallbacks(home=args.home))
-    if args.command == "research" and args.research_command == "proofs":
-        from .research import run_research_proofs
-
-        return emit(run_research_proofs(home=args.home, limit=args.limit))
-    if args.command == "research" and args.research_command == "verify":
-        from .research import run_research_verify
-
-        return emit(
-            run_research_verify(
-                home=args.home,
-                include_public=not args.skip_public,
-                include_browser=not args.skip_browser,
-                include_credentialed=not args.skip_credentialed,
-                browser_url=args.browser_url,
-            )
-        )
-    if args.command == "research" and args.research_command == "hardpoints":
-        from .research import run_research_hardpoints
-
-        action = "arm" if args.arm else ("disarm" if args.disarm else "list")
-        return emit(run_research_hardpoints(action=action, module_id=args.arm or args.disarm, recipe=args.recipe, home=args.home))
-    if args.command == "research" and args.research_command == "armory":
-        from .research import run_research_armory
-
-        return emit(run_research_armory(loadout=args.loadout, slot=args.slot, home=args.home))
-    if args.command == "research" and args.research_command == "profile":
-        from .research import run_research_profile
-
-        return emit(run_research_profile(loadout=args.loadout, source_hints=args.source, home=args.home))
-    if args.command == "research" and args.research_command == "recommend":
-        from .research import run_research_recommendation
-
-        return emit(run_research_recommendation(query=" ".join(args.query), source_hints=args.source, home=args.home))
-    if args.command == "research" and args.research_command == "preflight":
-        from .research import run_research_preflight
-
-        return emit(
-            run_research_preflight(
-                query=" ".join(args.query),
-                source_hints=args.source,
-                loadout=args.loadout,
-                depth=args.depth,
-                follow_results=args.follow_results,
-                query_variants=args.variant,
-                max_requests=args.max_requests,
-                max_weight=args.max_weight,
-                allowed_modules=args.allow_module,
-                forbidden_modules=args.forbid_module,
-                home=args.home,
-            )
-        )
-    if args.command == "research" and args.research_command == "bridge-contract":
-        from .research import run_research_bridge_contracts
-
-        return emit(run_research_bridge_contracts(module_id=args.module))
-    if args.command == "research" and args.research_command == "browser-candidates":
-        from .research import run_research_browser_candidates
-
-        return emit(run_research_browser_candidates(module_id=args.module, query=args.query, home=args.home))
-    if args.command == "research" and args.research_command == "bridge-check":
-        from .research import run_research_bridge_check
-
-        return emit(run_research_bridge_check(module_id=args.module, url=args.url, home=args.home))
-    if args.command == "research" and args.research_command == "platform-contract":
-        from .research import run_research_platform_contracts
-
-        return emit(run_research_platform_contracts(module_id=args.module))
-    if args.command == "research" and args.research_command == "platform-check":
-        from .research import run_research_platform_check
-
-        return emit(run_research_platform_check(module_id=args.module, source_hint=args.source, home=args.home))
-    if args.command == "research" and args.research_command == "loadouts":
-        from .research import loadout_catalog
-
-        return emit(
-            {
-                "schema": "agentlas.research.loadouts.v0",
-                "loadouts": loadout_catalog(),
-            }
-        )
     if args.command == "search":
         from .networking import init_networking, search_agents
         from .networking.bootstrap import networking_home
@@ -3547,8 +3061,6 @@ def main(argv: list[str] | None = None) -> int:
             return emit({"status": "error", "error": "agent_ref_required"}) or 2
         result = agent_registration.register(args.ref, character=args.character)
         return emit(result) or (0 if result.get("status") in {"registered", "already_registered", "active"} else 4)
-    if args.command == "hep-browser":
-        return _run_hep_browser(args)
     if args.command == "route":
         from .networking import init_networking, route_request
         from .networking.bootstrap import networking_home
@@ -3624,11 +3136,6 @@ def main(argv: list[str] | None = None) -> int:
                     execute_card_commands=args.execute_card_commands,
                     max_workers=args.max_workers,
                     timeout_seconds=args.timeout,
-                    research_evidence=args.research_evidence,
-                    research_loadout=args.research_loadout,
-                    research_depth=args.research_depth,
-                    research_follow_results=args.research_follow_results,
-                    research_variants=args.research_variant,
                 )
                 result["route_decision"] = {
                     "action": decision.get("action"),
@@ -3646,36 +3153,6 @@ def main(argv: list[str] | None = None) -> int:
                 "runner": "hep-storm",
             }
         return emit(decision)
-    if args.command == "goal":
-        from .goal_strategy import service as goal_service
-
-        def _goal_json(source: str | None):
-            raw = sys.stdin.read() if source == "-" else Path(source).read_text(encoding="utf-8")
-            return json.loads(raw)
-
-        try:
-            if args.goal_command == "schema":
-                return emit(goal_service.contracts())
-            if args.goal_command == "start":
-                return emit(goal_service.start(args.project, args.goal_text, _goal_json(args.json), key=args.key))
-            if args.goal_command == "plan-op":
-                return emit(goal_service.plan_op(args.project, args.goal_id, _goal_json(args.json), key=args.key))
-            if args.goal_command == "kpi-define":
-                return emit(goal_service.kpi_define(args.project, args.goal_id, _goal_json(args.json), key=args.key))
-            if args.goal_command == "kpi-sample":
-                return emit(goal_service.kpi_sample(args.project, args.goal_id, _goal_json(args.json), key=args.key))
-            if args.goal_command == "review":
-                return emit(goal_service.review(args.project, args.goal_id, _goal_json(args.json) if args.json else None, key=args.key))
-            if args.goal_command == "owner-answer":
-                return emit(goal_service.owner_answer(args.project, args.goal_id, args.answer, args.note, key=args.key))
-            if args.goal_command == "refresh":
-                return emit(goal_service.refresh(args.project, args.goal_id))
-            if args.goal_command == "status":
-                return emit(goal_service.status(args.project, args.goal_id))
-            return emit({"goal_id": args.goal_id, "mode": goal_service.mode(), "context": goal_service.context(args.project, args.goal_id)})
-        except (goal_service.GoalError, ValueError, OSError) as exc:
-            emit({"action": "goal", "status": "error", "error": getattr(exc, "code", type(exc).__name__), "detail": str(exc)[:400]})
-            return 2
     if args.command == "stormbreaker" and args.stormbreaker_command == "harness":
         from .networking.stormbreaker_harness import goal_ultracode_harness
 
@@ -3811,11 +3288,6 @@ def main(argv: list[str] | None = None) -> int:
                 execute_card_commands=args.execute_card_commands,
                 max_workers=args.max_workers,
                 timeout_seconds=args.timeout,
-                research_evidence=args.research_evidence,
-                research_loadout=args.research_loadout,
-                research_depth=args.research_depth,
-                research_follow_results=args.research_follow_results,
-                research_variants=args.research_variant,
                 max_replans=max(0, args.max_replans),
             )
             # Report the current host posture separately from packet and
@@ -3871,11 +3343,6 @@ def main(argv: list[str] | None = None) -> int:
                 execute_card_commands=args.execute_card_commands,
                 max_workers=args.max_workers,
                 timeout_seconds=args.timeout,
-                research_evidence=args.research_evidence,
-                research_loadout=args.research_loadout,
-                research_depth=args.research_depth,
-                research_follow_results=args.research_follow_results,
-                research_variants=args.research_variant,
                 work_brief=work_brief,
                 max_replans=max(0, args.max_replans),
             )
@@ -4055,271 +3522,6 @@ def main(argv: list[str] | None = None) -> int:
     return 2
 
 
-def _hep_browser_engine(args: argparse.Namespace):
-    """Resolve the hep-browser engine. Default = the user's own agentlas-browser launcher
-    (dedicated logged-in profile + approval + learn-and-replay skills, no third-party binary).
-    Set AGENTLAS_BROWSER_ENGINE=agent-browser to fall back to the external agent-browser CLI."""
-    engine = str(os.environ.get("AGENTLAS_BROWSER_ENGINE", "agentlas")).strip().lower()
-    if engine in {"agent-browser", "agent_cli", "vercel", "cli"}:
-        from .research.adapters.agent_browser_cli import AgentBrowserCliAdapter
-
-        return AgentBrowserCliAdapter(home=args.home)
-    from .research.adapters.agentlas_browser import AgentlasBrowserAdapter
-
-    return AgentlasBrowserAdapter(home=args.home)
-
-
-def _run_hep_browser(args: argparse.Namespace) -> int:
-    from .research import run_research, run_research_bridge_check, run_research_hardpoints
-
-    raw_urls, query_parts = _split_hep_browser_targets(args.target, args.url)
-    urls, url_rewrites = _humanize_hep_browser_urls(raw_urls, raw=bool(getattr(args, "raw_url", False)))
-    if args.setup:
-        return emit(
-            run_research_hardpoints(
-                action="arm",
-                module_id=AGENTLAS_BROWSER_MODULE,
-                recipe="npx-agent-browser",
-                home=args.home,
-            )
-        )
-    if args.check:
-        return emit(
-            run_research_bridge_check(
-                module_id=AGENTLAS_BROWSER_MODULE,
-                url=(urls[0] if urls else "https://example.com"),
-                home=args.home,
-            )
-        )
-
-    query = (args.query or " ".join(query_parts)).strip()
-    if not urls and not query:
-        return emit(
-            {
-                "schema": "agentlas.research.hep_browser.v0",
-                "status": "needs_target",
-                "usage": "hep-browser <url-or-query> [--setup|--check]",
-                "default_browser_module": AGENTLAS_BROWSER_MODULE,
-            }
-        ) or 2
-
-    primitive_actions = _agent_browser_primitive_actions_from_hep_browser(args)
-    if urls and primitive_actions:
-        adapter = _hep_browser_engine(args)
-        runs = [
-            adapter.run_actions(
-                url,
-                primitive_actions,
-                browser_args=_agent_browser_args_from_hep_browser(args),
-                keep_open=bool(args.keep_open),
-                wait_ms=max(0, int(getattr(args, "wait_ms", 0) or 0)),
-            )
-            for url in urls
-        ]
-        status = "ok" if all(item.get("status") == "ok" for item in runs) else "error"
-        return emit(
-            {
-                "schema": "agentlas.research.hep_browser.v0",
-                "status": status,
-                "mode": "primitive",
-                "surface": {
-                    "command": "hep-browser",
-                    "default_browser_module": AGENTLAS_BROWSER_MODULE,
-                    "agentlas_browser_first": True,
-                    "automation": True,
-                    "llm_required": False,
-                },
-                "request": {
-                    "original_urls": raw_urls,
-                    "urls": urls,
-                    "url_rewrites": url_rewrites,
-                    "actions": primitive_actions,
-                    "browser_args": _agent_browser_args_from_hep_browser(args),
-                    "keep_open": bool(args.keep_open),
-                    "wait_ms": max(0, int(getattr(args, "wait_ms", 0) or 0)),
-                },
-                "runs": runs,
-            }
-        ) or (0 if status == "ok" else 1)
-
-    action = " ".join([str(item).strip() for item in getattr(args, "act", []) if str(item).strip()]).strip()
-    if urls and not action and query and not args.read:
-        action = query
-    if urls and action and not args.read:
-        adapter = _hep_browser_engine(args)
-        runs = [
-            adapter.automate(
-                url,
-                action,
-                browser_args=_agent_browser_args_from_hep_browser(args),
-                keep_open=bool(args.keep_open),
-            )
-            for url in urls
-        ]
-        status = "ok" if all(item.get("status") == "ok" for item in runs) else "error"
-        return emit(
-            {
-                "schema": "agentlas.research.hep_browser.v0",
-                "status": status,
-                "mode": "automation",
-                "surface": {
-                    "command": "hep-browser",
-                    "default_browser_module": AGENTLAS_BROWSER_MODULE,
-                    "agentlas_browser_first": True,
-                    "automation": True,
-                },
-                "request": {
-                    "original_urls": raw_urls,
-                    "urls": urls,
-                    "url_rewrites": url_rewrites,
-                    "instruction": action,
-                    "browser_args": _agent_browser_args_from_hep_browser(args),
-                    "keep_open": bool(args.keep_open),
-                },
-                "runs": runs,
-            }
-        ) or (0 if status == "ok" else 1)
-
-    if urls:
-        request = {
-            "query": query or "Agentlas browser read",
-            "intent": "hep-browser:read",
-            "source_hints": urls,
-            "loadout": "auto",
-            "depth": args.depth,
-            "follow_results": args.follow_results,
-            "query_variants": args.variant,
-            "max_weight": "browser_heavy",
-            "max_cost": _max_cost_from_args(args),
-            "allowed_modules": [AGENTLAS_BROWSER_MODULE],
-            "browser_args": _agent_browser_args_from_hep_browser(args),
-            "browser_keep_open": bool(args.keep_open),
-        }
-    else:
-        provider_modules = [_research_search_provider_module(provider) for provider in args.provider]
-        source_hints = (
-            [f"search:{_research_search_provider_hint(provider)}:{query}" for provider in args.provider]
-            if args.provider
-            else [f"search:auto:{query}"]
-        )
-        request = {
-            "query": query,
-            "intent": "hep-browser:gather",
-            "source_hints": source_hints,
-            "loadout": "browser",
-            "depth": args.depth,
-            "follow_results": args.follow_results,
-            "query_variants": args.variant,
-            "max_weight": "browser_heavy",
-            "max_cost": _max_cost_from_args(args),
-            "allowed_modules": provider_modules,
-        }
-    result = run_research(request, home=args.home)
-    result["surface"] = {
-        "command": "hep-browser",
-        "default_browser_module": AGENTLAS_BROWSER_MODULE,
-        "agentlas_browser_first": True,
-        "original_urls": raw_urls,
-        "url_rewrites": url_rewrites,
-    }
-    # The action and snapshot branches above already exit nonzero on failure;
-    # this one always exited 0. Measured (audit F9-3): with node/npx absent the
-    # run came back `partial`, `browser.used: false`, zero results — honest in
-    # its body, a success to any script reading the code. Common rule 6.
-    browser_used = bool(((result.get("browser") or {}) if isinstance(result.get("browser"), dict) else {}).get("used"))
-    produced = bool(result.get("results") or result.get("pages") or result.get("findings"))
-    failed = str(result.get("status") or "") in {"error", "failed"} or (
-        not produced and not browser_used
-    )
-    return emit(result) or (1 if failed else 0)
-
-
-def _agent_browser_args_from_hep_browser(args: argparse.Namespace) -> list[str]:
-    browser_args: list[str] = []
-    if getattr(args, "cdp", None):
-        browser_args.extend(["--cdp", str(args.cdp)])
-    if getattr(args, "profile", None):
-        browser_args.extend(["--profile", str(args.profile)])
-    if getattr(args, "auto_connect", False):
-        browser_args.append("--auto-connect")
-    if not any(item in browser_args for item in ("--cdp", "--profile", "--auto-connect")):
-        browser_args.extend(_auto_agent_browser_attach_args())
-    if getattr(args, "headed", False):
-        browser_args.append("--headed")
-    return browser_args
-
-
-def _auto_agent_browser_attach_args() -> list[str]:
-    if str(os.environ.get("HEPHAESTUS_BROWSER_AUTO_CDP", "1")).lower() in {"0", "false", "no", "off"}:
-        return []
-    port = str(os.environ.get("AGENTLAS_CDP_PORT") or "9222")
-    return ["--cdp", port] if _local_tcp_port_ready("127.0.0.1", port) else []
-
-
-def _local_tcp_port_ready(host: str, port: str) -> bool:
-    try:
-        with socket.create_connection((host, int(port)), timeout=0.25):
-            return True
-    except (OSError, ValueError):
-        return False
-
-
-def _agent_browser_primitive_actions_from_hep_browser(args: argparse.Namespace) -> list[dict[str, str]]:
-    actions: list[dict[str, str]] = []
-    for target in getattr(args, "click", []) or []:
-        value = str(target or "").strip()
-        if value:
-            actions.append({"type": "click", "target": value})
-    for target in getattr(args, "click_text", []) or []:
-        value = str(target or "").strip()
-        if value:
-            actions.append({"type": "find_text_click", "target": value})
-    return actions
-
-
-def _split_hep_browser_targets(targets: list[str], explicit_urls: list[str]) -> tuple[list[str], list[str]]:
-    urls: list[str] = []
-    query_parts: list[str] = []
-    for value in [*explicit_urls, *targets]:
-        item = str(value or "").strip()
-        if not item:
-            continue
-        if _is_http_url(item):
-            urls.append(item)
-        else:
-            query_parts.append(item)
-    return _dedupe(urls), query_parts
-
-
-def _humanize_hep_browser_urls(urls: list[str], *, raw: bool = False) -> tuple[list[str], list[dict[str, str]]]:
-    if raw:
-        return urls, []
-    rewritten: list[str] = []
-    changes: list[dict[str, str]] = []
-    for url in urls:
-        human_url = _human_browser_url(url)
-        rewritten.append(human_url)
-        if human_url != url:
-            changes.append({"from": url, "to": human_url, "reason": "human_entry_url"})
-    return _dedupe(rewritten), changes
-
-
-def _human_browser_url(value: str) -> str:
-    parsed = urlsplit(value)
-    host = parsed.netloc.lower()
-    path = parsed.path.rstrip("/")
-    fragment = parsed.fragment.lower().strip("/")
-    if host == "mail.google.com" and path in {"", "/mail", "/mail/u/0", "/mail/u/1", "/mail/u/2"}:
-        if fragment in {"", "inbox"}:
-            return "https://mail.google.com/"
-    return value
-
-
-def _is_http_url(value: str) -> bool:
-    parsed = urlsplit(value)
-    return parsed.scheme.lower() in {"http", "https"} and bool(parsed.netloc)
-
-
 def _install_secret_review(path: str | None) -> int | None:
     """Install a host-model secret review for this run; return an exit code to stop on a bad file."""
 
@@ -4353,70 +3555,6 @@ def configure_utf8_stdio() -> None:
                 pass
 
 
-def _dedupe(values: list[str]) -> list[str]:
-    seen: set[str] = set()
-    out: list[str] = []
-    for value in values:
-        if value in seen:
-            continue
-        seen.add(value)
-        out.append(value)
-    return out
-
-
-def _research_search_provider_module(provider: str) -> str:
-    return RESEARCH_SEARCH_PROVIDER_MODULES.get(provider, f"search.{provider.replace('-', '_')}")
-
-
-def _research_search_provider_hint(provider: str) -> str:
-    return RESEARCH_SEARCH_PROVIDER_HINTS.get(provider, provider.replace("-", "_"))
-
-
-def _max_cost_from_args(args: argparse.Namespace) -> dict[str, int] | None:
-    value = getattr(args, "max_requests", None)
-    if value is None:
-        return None
-    return {"requests": max(0, int(value))}
-
-
-def _resolve_recommended_research_request(
-    request: dict[str, Any],
-    *,
-    home: str | None,
-    allow_override_fields: set[str] | None = None,
-) -> dict[str, Any]:
-    if request.get("loadout") != "recommended":
-        return request
-    from .research import run_research_recommendation
-
-    protected = allow_override_fields or set()
-    recommendation = run_research_recommendation(
-        query=str(request.get("query") or ""),
-        source_hints=[str(item) for item in request.get("source_hints") or []],
-        home=home,
-    )
-    rec = recommendation.get("recommendation") if isinstance(recommendation, dict) else {}
-    if not isinstance(rec, dict):
-        rec = {}
-    resolved = dict(request)
-    resolved["loadout"] = str(rec.get("loadout") or "safe")
-    if "depth" not in protected:
-        resolved["depth"] = str(rec.get("depth") or resolved.get("depth") or "quick")
-    if "follow_results" not in protected:
-        resolved["follow_results"] = rec.get("follow_results", resolved.get("follow_results", 0))
-    if "query_variants" in protected:
-        resolved["query_variants"] = _dedupe([str(item) for item in resolved.get("query_variants") or []] + [str(item) for item in rec.get("query_variants") or []])
-    else:
-        resolved["query_variants"] = [str(item) for item in rec.get("query_variants") or resolved.get("query_variants") or []]
-    if "max_cost" in protected:
-        max_requests = rec.get("max_requests")
-        if isinstance(max_requests, int) and max_requests > 0:
-            max_cost = dict(resolved.get("max_cost") or {})
-            max_cost.setdefault("requests", max_requests)
-            resolved["max_cost"] = max_cost
-    return resolved
-
-
 def _start_stormbreaker_background(args: argparse.Namespace, decision: dict[str, Any] | None = None) -> dict[str, Any]:
     import uuid
     from .feature_preferences import storm_enabled
@@ -4424,7 +3562,7 @@ def _start_stormbreaker_background(args: argparse.Namespace, decision: dict[str,
     from .networking.stormbreaker_harness import goal_ultracode_harness
 
     if decision is None and not storm_enabled(runtime=args.runtime):
-        return {"action": "stormbreaker_run", "status": "disabled", "error": "feature_disabled", "feature": "storm", "writeAttempted": False}
+        return {"action": "stormbreaker_run", "status": "disabled", "error": "storm_app_only", "writeAttempted": False}
     project = Path(args.project).expanduser().resolve()
     run_id = uuid.uuid4().hex[:12]
     run_dir = project / ".agentlas" / "stormbreaker" / "background" / run_id
@@ -4520,16 +3658,6 @@ def _stormbreaker_child_argv(args: argparse.Namespace, result_file: Path, decisi
     if args.max_workers is not None:
         child.extend(["--max-workers", str(args.max_workers)])
     child.extend(["--max-replans", str(max(0, getattr(args, "max_replans", 2)))])
-    if getattr(args, "research_evidence", False):
-        child.append("--research-evidence")
-    if getattr(args, "research_loadout", None):
-        child.extend(["--research-loadout", args.research_loadout])
-    if getattr(args, "research_depth", None):
-        child.extend(["--research-depth", args.research_depth])
-    if getattr(args, "research_follow_results", None) is not None:
-        child.extend(["--research-follow-results", str(args.research_follow_results)])
-    for variant in getattr(args, "research_variant", []) or []:
-        child.extend(["--research-variant", variant])
     return child
 
 
@@ -4563,15 +3691,6 @@ def run_doctor() -> dict[str, Any]:
             checks["actions"].append(f"python3 shim failed: {exc}")
     if release is None:
         checks["actions"].append("missing RELEASE marker; reinstall with scripts/install-all-runtimes.sh")
-    try:
-        sanitized = reconcile_adapters()
-        if sanitized["count"]:
-            checks["actions"].append(
-                f"stripped blocked curl|bash auto-update preflight from {sanitized['count']} installed adapter(s)"
-            )
-            checks["adapters_sanitized"] = sanitized["sanitized"]
-    except Exception as exc:
-        checks["actions"].append(f"adapter reconcile failed: {exc}")
     host_plugin_drift = _host_plugin_version_drift()
     if host_plugin_drift:
         checks["host_plugin_version_drift"] = host_plugin_drift

@@ -273,7 +273,7 @@ def _adapter_failure_detail(returncode: int, stderr_file: Any) -> str:
         return detail
     if not tail:
         return detail
-    from ..research.redaction import redact_secret_values
+    from .secret_redaction import redact_secret_values
 
     return f"{detail}; stderr tail: {redact_secret_values(tail)}"
 

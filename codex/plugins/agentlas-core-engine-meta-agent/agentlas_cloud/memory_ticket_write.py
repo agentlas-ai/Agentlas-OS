@@ -1,4 +1,4 @@
-"""Agentlas 2.0: the engine's one memory write door - a ticket call.
+"""the engine's one memory write door - a ticket call.
 
 ``write_tickets(raw, ...)`` takes the tool call the model made (``memory.record`` with ``{"tickets":[...]}``, a bare list, one ticket, the old
 ``{"turn_summary","observations"}`` shape, or the ``candidates`` of an old ``## Memory Events`` envelope) and:
@@ -10,7 +10,7 @@
    ``memory_split.forget`` (the one forgetting path), and fills the two columns (``origin_class``, ``certainty``) from the host's facts.
 
 What the engine knows (and what it does not): a hook or an MCP server of Claude Code, Codex and the other CLIs cannot tell whether the owner wrote the
-turn, which conversation of the app it belongs to, or whether a tool ran. So the conversation is ``outside_window`` (last-but-one row:
+turn, which conversation of the app it belongs to, or whether a tool ran. So the conversation is ``outside_window`` (
 Personal is not written, a project line only inside a project, an agent line is moved to the project or kept as the machine's work knowledge) and the
 turn source is ``unknown`` (a model's "the person said it" is lowered to inferred; an instruction or a remove is therefore not_said). A borrowed Hub
 agent (actor ``hub:``) is a ``guest`` and keeps nothing. No model is called; nothing is queued; no worker is started.
@@ -270,10 +270,10 @@ def write_tickets(raw: Any, *, actor: str, project_path: str | None, in_project:
 
 
 def record_stop(payload: dict[str, Any], host: str, summary: str | None, candidates: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-    """What a Stop hook does with a finished turn (Agentlas 2.0): record the turn (the host's excerpt of the reply, or the ``turn_summary`` of an old envelope the model
+    """What a Stop hook does with a finished turn: record the turn (the host's excerpt of the reply, or the ``turn_summary`` of an old envelope the model
     still wrote) and nothing else; no queue, no worker, no model.
 
-    ``candidates`` are the ``candidates`` of an old ``## Memory Events`` envelope (a session whose instructions predate', an old global block): they are not thrown
+    ``candidates`` are the ``candidates`` of an old ``## Memory Events`` envelope (a session whose instructions predate memory tickets, an old global block): they are not thrown
     away, they are turned into tickets and go through the same receiver as a tool call (once per turn: a turn already recorded is not written again). Never raises."""
     from .memory_runtime import host_actor_id, hook_project_binding, record_hook_turn
     out: dict[str, Any] = {}

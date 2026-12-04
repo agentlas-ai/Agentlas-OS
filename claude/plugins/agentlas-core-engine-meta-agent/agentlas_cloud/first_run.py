@@ -52,7 +52,7 @@ STEP_NAMES = ("engine_copies", "empty_turns", "tidy", "memory_move")
 KEEP_EMPTY_TURN_DAYS = 30        # the one-line summary of a turn that left no memory lives 30 days
 STALE_TURN_DAYS = 7              # a turn still `received` / `deferred` after this long is never finished by anyone
 WORK_ROW_GRACE_HOURS = 24        # an empty turn's operation row only guards against the same turn arriving again
-RECLASSIFY_MIN_SHARE = 0.20      # §11.2: below this share of drawer rows with one project, do not reclassify
+RECLASSIFY_MIN_SHARE = 0.20      # below this share of drawer rows with one project, do not reclassify
 LIST_LIMIT = 200                 # agents / projects listed one by one; the rest is a count
 META_ONE_IMPORT_RETIRED = "one-import:retired"
 META_CLASSIFIED = "first_run_classified"
@@ -454,7 +454,7 @@ _HOST_PATH_DEFAULT = r"(?:/Users/|/home/|[A-Za-z]:\\Users\\|file://)"
 _SECRET_DEFAULT = (r"\b(sk-(?:ant-)?[A-Za-z0-9_-]{20,}|gh[opsu]_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|xox[baprs]-[A-Za-z0-9-]{10,})\b"
                    r"|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}")
 _SECRET_KV_DEFAULT = r"\b(api[_-]?key|secret|token|password|passwd|cookie|bearer)\b\s*[:=]\s*\S{16,}"   # the shared rule (admission): a plain word boundary
-# The migration-only gate (what step 5b may send to a model): the same ruleset file, three more patterns that the admission gate never reads (defect A, C).
+# The migration-only gate (what step 5b may send to a model): the same ruleset file, three more patterns that the admission gate never reads.
 _MIGRATION_DEFAULTS = {
     "migrationSecretKeyValue": r'''(?<![A-Za-z0-9])(api[_-]?key|secret|token|password|passwd|cookie|bearer)\b\s*[:=]\s*\S{16,}''',
     "migrationSecretCredentials": r'''(?<![A-Za-z0-9])[A-Za-z0-9_-]*(?:api[_-]?key|secret|token|password|passwd)[A-Za-z0-9_-]*\s*[:=]\s*["']?\S{8,}|\bBearer\s+[A-Za-z0-9._~+/=-]{8,}|\b[A-Za-z][A-Za-z0-9+.-]*://[^\s/:@]+:[^\s/@]+@''',
@@ -540,7 +540,7 @@ class EntryScan:
     """Every row of ``memory_entries`` in ONE table scan (a row carries its embedding, so each scan reads the whole table).
 
     For a resident actor's ``agent_repo`` row it also answers where the row came from and which single project it was
-    learned in, as §11.4 fixes it:
+    learned in:
 
     * ``oneSoul``  the desktop imported a One drawer block (evidence ``one-soul:<h>``): the block's project label, turned
       into a folder by asking every known folder for its label (two folders with one label = no answer);
@@ -677,7 +677,7 @@ class EntryScan:
 def empty_turn_condition(tables: set[str], alias: str = "t") -> str:
     """SQL condition on ``memory_tickets <alias>``: the turn is over (or abandoned), left no memory and nothing still needs it.
 
-    Named parameter ``:stale`` (an ISO time ``STALE_TURN_DAYS`` ago). This is conditions 1-6 of §11.3; the age
+    Named parameter ``:stale`` (an ISO time ``STALE_TURN_DAYS`` ago). These are the removal conditions; the age
     of the ticket itself (condition 7) is the caller's, because the operation row may go earlier than the summary.
     Every subquery filters NULLs so ``NOT IN`` cannot turn the whole condition unknown."""
     t = alias
@@ -793,7 +793,7 @@ def empty_turns(db: sqlite3.Connection, tables: set[str], now: float) -> dict[st
         "workRowsDeletableEarly": len(early), "deleteCounts": counts,
         "orphanSourceRows": orphan_sources, "orphanSourceVersions": int(orphan_versions), "migrationReceiptRows": int(receipts),
         # What the receipts are: the older desktop's record of which of its own rows (tickets, episodes...) it copied into this store. Only rows
-        # of target_table 'memory_entries' are ever read again (the cutover purge); the rest are what 11.3 lists as removable.
+        # of target_table 'memory_entries' are ever read again (the cutover purge); the rest are removable.
         "migrationReceiptsAre": "older desktop's copy records; only target memory_entries is read again; others removable",
         "stuckReceived": _count(db, "memory_tickets", "state='received' AND updated_at < :stale", {"stale": args["stale"]}),
         "reclaimBytesEstimate": sum(reclaim.values()), "reclaimBytesByTable": reclaim,
@@ -842,7 +842,7 @@ def _agent_state(agent_id: str, routes: dict[str, dict[str, Any]] | None, user_d
         names = os.listdir(path)
     except OSError:
         return {"folder": owned, "movable": False, "reason": "folder_unreadable"}
-    # These stay where they are until the desktop gives them a state folder (§3.2): their rows stay in the root.
+    # These stay where they are until the desktop gives them a state folder: their rows stay in the root.
     if route.get("source") in ("agent-cloud", "hub") or _CLOUD_MARKER in names:
         return {"folder": owned, "movable": False, "reason": "cloud_managed"}
     if any(_PHOTO.match(name) for name in names):
@@ -879,7 +879,7 @@ def engines(extra: Iterable[str] = ()) -> dict[str, Any]:
                                               ("reason", copy.get("reason")), ("version", _copy_version(copy.get("path")))) if value is not None}
               for copy in inventory["copies"]]
     return {"allDeclared": bool(inventory["allDeclared"]), "copies": copies, "old": sum(1 for copy in copies if copy["state"] != "declared"),
-            "belowCurrent": len(inventory.get("belowCurrent", []))}  # Agentlas 2.0: a count for a status line, never a door
+            "belowCurrent": len(inventory.get("belowCurrent", []))}  # a count for a status line, never a door
 
 
 # --- the plan ---------------------------------------------------------------------------------------------------------
@@ -1100,7 +1100,7 @@ def _plan(owner: str, projects: Iterable[str], projects_under: Iterable[str], ag
                                                              "labelResolvesOne", "labelResolvesMany", "labelUnknownFolder", "engineSuperseded",
                                                              "withoutReceipt", "personCandidates")},
                 "oneProjectShare": round(share, 4), "meetsReclassifyThreshold": share >= RECLASSIFY_MIN_SHARE,
-                # The share is only as good as the folder set the caller gave (4.3): read it with these.
+                # The share is only as good as the folder set the caller gave: read it with these.
                 "oneProjectShareDependsOnFolderSet": True,
                 "foldersBySource": dict(Counter(folders.source.get(folder, "recorded") for folder in folders.known)),
                 "rowsToProjectByFolderSource": dict(root_sources),
@@ -1115,12 +1115,12 @@ def _plan(owner: str, projects: Iterable[str], projects_under: Iterable[str], ag
                          "table": [{"scope": scope, "family": family, "project": project, "rows": n}
                                    for (scope, family, project), n in sorted(cells.items(), key=lambda kv: -kv[1])]},
                 # Two readings of "personal": the owner-decision one (user_identity + the One family's preferences) and the audit's
-                # (preferences of every resident actor, because hooks have written as host:* since).
+                # (preferences of every resident actor, because hooks have written as host:* since 2026-11-03).
                 "personal": {"userIdentity": identity, "oneFamilyPreferences": preferences["one"], "hostPreferences": preferences["host"],
                              "systemPreferences": preferences["system"], "rowsOneFamilyRule": identity + preferences["one"],
                              "rowsResidentRule": identity + sum(preferences.values()),
                              "personCandidates": destinations["personCandidate"], "personCandidatesByOrigin": dict(person_by_origin),
-                             # A word check, so a RANGE (4.2): the wide count is any line with user/owner/사용자/오너 anywhere; the narrow one
+                             # A word check, so a RANGE: the wide count is any line with user/owner/사용자/오너 anywhere; the narrow one
                              # needs the word as a subject and not as the tail that says who decided. The truth for question 2 lies between them.
                              "personCandidatesByKind": dict(person_kinds), "personCandidatesWithOneProject": person_with_project,
                              "personCandidatesNarrow": person_narrow, "personCandidatesIsARange": True,
@@ -1130,7 +1130,7 @@ def _plan(owner: str, projects: Iterable[str], projects_under: Iterable[str], ag
                 "drawer": drawer_part,
                 "reclassify": {"residentRows": sum(by_origin.values()), "byOrigin": dict(by_origin), "signals": dict(signals), "destinations": dict(destinations),
                                "toProjectByOrigin": dict(to_project), "projects": len(incoming), "toProjectByFolderSource": dict(root_sources),
-                               # Rows the two tie-breaks settle (12-7); they are part of toProject, not extra.
+                               # Rows the two tie-breaks settle; they are part of toProject, not extra.
                                "tieBreak1Rows": tie_rows["tie1"], "tieBreak2Rows": tie_rows["tie2"],
                                "blockedUntilOneImportRetired": _meta(db, META_ONE_IMPORT_RETIRED) is None},
             }
@@ -1369,7 +1369,7 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as error:  # noqa: BLE001 - the caller reads one JSON line and an exit code of 0 whatever happens: a trace would be neither
         code = _code(error)
         # A store another process holds for a moment, or a forget by another process during the call (its binding number changed), is "stand aside and call again", not a failure
-        # (defect 4); every other code is a machine code and never the message, which can hold a path.
+        #; every other code is a machine code and never the message, which can hold a path.
         print(_json({"schema": schema, "state": "remaining" if code == "locked" and args.command in (*_CLASSIFY_COMMANDS, "steps") else "failed", "reason": code}))
     return 0
 

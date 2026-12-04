@@ -9,7 +9,7 @@ Use `modes/session-agent-builder.md` and `agents/40-session-agent-builder/agent.
 as the canonical route. The important distinction is between an interactive
 host and the deterministic terminal utility:
 
-- In an interactive `/hep-build session` request, the current conversation is
+- In an interactive `/agentlas-build session` request, the current conversation is
   already the input. Do not ask the owner to export or paste JSON/JSONL.
 - In a headless or terminal request, accept only an explicitly named JSON/JSONL
   export and run the local validation boundary.

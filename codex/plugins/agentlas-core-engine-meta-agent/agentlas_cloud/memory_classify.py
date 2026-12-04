@@ -1,14 +1,13 @@
-"""Write-time classification of one curated memory proposal (section 12; always-part).
+"""Write-time classification of one curated memory proposal.
 
 Pure rules over the canonical ruleset's ``stores`` block (``system-agents/curator-ruleset.json``) and the memory contract's
 ``personalSet`` (``schemas/memory-scopes.json``). Nothing here touches a database, a model or the disk, so the same
-answers can be pinned by the shared vectors (``contracts/test-vectors/memory-classification-vectors.json``) and ported to
-the desktop executor.
+answers can be ported to the desktop executor.
 
 The rules run in two stages. ``stage1`` decides the scope and kind a proposal ends up with (the model's answer is
 corrected by code, never asked again, except a too-long Personal line); ``stage2`` is what the writer decides at write
 time (a forgotten text, a replacement, a full store). A ruleset without a usable ``stores`` block, or a contract without
-``personalSet``, switches the corresponding rule off: the behaviour is then the one before.
+``personalSet``, switches the corresponding rule off: the behaviour is then the one before this classification.
 """
 from __future__ import annotations
 
@@ -174,7 +173,7 @@ def home_state(db: Any, rs: dict[str, Any] | None = None) -> str:
     desktop's home record). A missing key, a missing table or an unreadable file is ``home``: an engine that cannot
     tell never blocks a write. A key that IS there with a value this engine does not know (``HOME``, an empty text,
     a number) is ``sealed``: a mirror that cannot be read is not a home, which is how ``one_pack`` reads it for an
-    import (F-16; before this the normal write opened on such a value while the import closed)."""
+    import (before this the normal write opened on such a value while the import closed)."""
     try:
         row = db.execute("SELECT value FROM memory_store_meta WHERE key=?", (home_state_key(rs),)).fetchone()
     except Exception:  # noqa: BLE001
@@ -217,7 +216,7 @@ _OUTSIDE_MARKER_MAX_BYTES = 4096
 
 def outside_marker_on() -> bool:
     """The machine-level word that the workspace-rules switch is on for at least one account of this computer, for the callers that have no host binding
-    (a Claude Code or Codex window opened outside the app; X1): the file ``workspace-rules-outside.json`` in the memory root. The desktop's first-run
+    (a Claude Code or Codex window opened outside the app): the file ``workspace-rules-outside.json`` in the memory root. The desktop's first-run
     step ``workspace-rules`` writes it (before the switch row, and again when it finds the row already on); this reads it and nothing removes it (turning a
     switch back off leaves it: the narrower side). A caller that carries a host binding (the app's own turns) never asks it. A missing file is off; a file that is there but broken or unreadable (not a plain small file, not JSON, not an object, no schema, or looked at and failed) is ON, the narrower side; a file that names another schema is off. It opens no memory store, so it can never read or write another account's file."""
     from .memory_owner_binding import FILE_ENV, REV_ENV
@@ -433,7 +432,7 @@ def classify(rs: dict[str, Any], case: dict[str, Any], personal: dict[str, Any] 
 def personal_min_confidence(rs: dict[str, Any] | None) -> str | None:
     """The confidence word the Personal admission of ``stage1`` compares against (``stores.user_identity.admission.minConfidence``), or None.
 
-    Agentlas 2.0: a model's own confidence no longer decides whether a Personal line is kept (where a line came from is two host-decided
+    a model's own confidence no longer decides whether a Personal line is kept (where a line came from is two host-decided
     columns, not a gate). ``stage1`` stays as the shared vectors pin it (the desktop's port is the same function); a caller that does not want the model's confidence
     to decide passes this value as the confidence, exactly as the desktop's writer does."""
     try:
@@ -464,7 +463,7 @@ def observed_confidence(observations: Any, text: str) -> str | None:
     return best
 
 
-# --- the reading scope of Personal facts (section 12-6) -------------------------------------------------------
+# --- the reading scope of Personal facts -------------------------------------------------------
 
 ONE_FAMILY_ONLY = "one-family-only"
 
@@ -472,7 +471,7 @@ ONE_FAMILY_ONLY = "one-family-only"
 def reads_personal_fact(actor_id: str | None, rs: dict[str, Any] | None = None) -> bool:
     """Whether this subject may read the owner's Personal ``fact`` lines (``user_identity`` scope, kind ``fact``): only the personal agent (the One
     family). The ruleset's ``stores.user_identity.readers.fact`` says so (``one-family-only``); without a usable ``stores`` block (an older ruleset)
-    nobody is held back, as before. A Personal line that is not a fact (a preference, or an old line of another kind that reads as one) is read by every subject.
+    nobody is held back, as before this classification. A Personal line that is not a fact (a preference, or an old line of another kind that reads as one) is read by every subject.
     Since 1.7.0 a thin alias of ``reads_personal`` with the workspace-rules switch off (kept one release for older callers); the callers that can
     see the store ask ``reads_personal`` with the switch."""
     return reads_personal(actor_id, rs, False, False)
@@ -565,7 +564,7 @@ def personal_always(rows: list[tuple[Any, ...]], rs: dict[str, Any] | None) -> l
 
 
 def personal_first(rows: list[tuple[Any, ...]], rs: dict[str, Any] | None, *, limit: int) -> list[tuple[Any, ...]]:
-    """The hook's order (section 12-6): the owner's Personal preference lines first (``personal_always``), then the
+    """The hook's order: the owner's Personal preference lines first (``personal_always``), then the
     other lines newest first; at most ``limit`` lines. A row is ``(id, kind, content, created_at[, scope])``; a row without a scope
     column is never Personal. Without a usable ruleset the rows come back as they were (newest first)."""
     newest = sorted(rows, key=lambda r: (str(r[3]), str(r[0])), reverse=True)
@@ -577,7 +576,7 @@ def personal_first(rows: list[tuple[Any, ...]], rs: dict[str, Any] | None, *, li
     always = _stores(rs)["user_identity"].get("alwaysLoad") or {}
     if _count(always.get("hookPersonalFirstMaxLines")) is None:
         return (picked + rest)[:limit]
-    # flaw 8: the Personal preferences that did not make the first group (too many lines or characters) must not take
+    # Audit 46 flaw 8: the Personal preferences that did not make the first group (too many lines or characters) must not take
     # every other slot just because they are the newest: project and agent lines come first, the rest of the slots go to them.
     kinds = always.get("kinds") if isinstance(always.get("kinds"), list) else ["preference"]
     line_max = always.get("maxLineChars")

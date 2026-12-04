@@ -735,7 +735,7 @@ def run_setup_wizard(root: str | Path, name: str | None = None, write: bool = Tr
         manifest_payload, kept_contract, replaced_contract = _merge_existing_manifest(
             existing_manifest, manifest_payload, files
         )
-    # Immutable identity axis (owner decision 2026-08-08, R5): `agentId` is a
+    # Immutable identity axis: `agentId` is a
     # plain opaque id minted ONCE at first build and never changed afterwards -
     # the iOS-bundle-id analogue. slug/name stay mutable display info and
     # `packageHash` stays the per-release integrity hash; identity lives here.

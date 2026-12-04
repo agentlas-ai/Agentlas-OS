@@ -6,11 +6,11 @@ and always exists. Three more can exist next to it or in an agent's folder:
 * agent    ``<agent folder>/.agentlas-local/memory/o-<sha256(owner)[:16]>/memory.sqlite`` (this computer only)
 * project  ``<memory root>/owners/<sha256(owner)>/projects/<sha256(project key)[:32]>/memory.sqlite``
 * session  ``<memory root>/owners/<sha256(owner)>/session.sqlite`` (the desktop's checkpoints; the engine only knows the path)
-* worker ``<memory root>/owners/<sha256(owner)>/worker/memory.sqlite`` (Agentlas 2.0 "this computer's work knowledge", the lines and turn
+* worker   ``<memory root>/owners/<sha256(owner)>/worker/memory.sqlite`` ("this computer's work knowledge", the lines and turn
            records of the resident subjects, see ``store_for(..., layout=SPLIT2_LAYOUT)``; nothing writes or moves a row there yet)
 
 This module only READS. It creates no file, writes no meta and adds no column; nothing here changes what an older
-engine or desktop sees. Writing to these stores, and moving rows into them, is.
+engine or desktop sees. Writing to these stores, and moving rows into them, is the memory writer's job.
 
 The layout switch is the root store's ``memory_store_meta`` key ``memory_layout``:
 
@@ -47,12 +47,12 @@ from .project_identity import MARKER_RELATIVE, legacy_path_key, project_key
 LAYOUT_KEY = "memory_layout"
 SPLIT_LAYOUT = "split-1"
 SPLIT2_LAYOUT = "split-2"
-"""The value the 2.0 structure conversion (K5) will write. K1 defines and reads it and writes it nowhere: ``layout_of`` answers ``SPLIT2`` for it;
+"""The value the 2.0 structure conversion will write. K1 defines and reads it and writes it nowhere: ``layout_of`` answers ``SPLIT2`` for it;
 every caller that compares with ``CENTRAL`` or ``SPLIT`` treats it as it treats any layout it does not move rows for (rows are read from every store,
 writes stay in the root), which is also what an engine that has never heard of the value does."""
 CENTRAL, SPLIT, UNION, SPLIT2 = "central", "split", "union", "split2"
 FIRST_RUN_MERGE_KEY = "first_run_merge"
-"""Root meta key of the 2.0 first-run merge step (K5): a JSON object ``{"v": 1, "state": "done"|..., "last": <iso time>, "tries": <int>}``. Read only
+"""Root meta key of the 2.0 first-run merge step: a JSON object ``{"v": 1, "state": "done"|..., "last": <iso time>, "tries": <int>}``. Read only
 here (``first_run_merge``); one small row, kept for good."""
 
 PERSONAL, AGENT, PROJECT, SESSION, WORKER = "personal", "agent", "project", "session", "worker"
@@ -124,7 +124,7 @@ def worker_ref(owner: str) -> StoreRef:
 
 
 def session_ref(owner: str) -> StoreRef:
-    # Path only (shared with the desktop's path table, contracts/test-vectors/memory-store-path-vectors.json). The engine
+    # Path only (the desktop uses the same path). The engine
     # keeps its continuation checkpoints in the root store and neither creates nor reads this file.
     return StoreRef(SESSION, None, account_dir(owner) / "session.sqlite")
 
@@ -254,7 +254,7 @@ def store_agent_id(actor: str | None) -> str | None:
     return scope.owner_id if scope is not None and scope.kind == AGENT else None
 
 
-# --- routing (pure; the writer is) ------------------------------------------------------------------------
+# --- routing (pure; the memory writer does the writing) ------------------------------------------------------------------------
 
 def store_for(row: Any, owner: str, *, layout: str = CENTRAL, project_ref_hint: str | None = None) -> StoreRef | None:
     """Which store a row belongs to. ``None`` = never stored. The layout switch is the only branch: ``split-1`` routes by
@@ -464,7 +464,7 @@ def _row_value(row: Any, key: str) -> Any:
 def row_owner_keys(row: Any) -> list[str]:
     """The revocation owner keys of one memory row (``scope``, ``project_path``, ``project_id``, ``agent_id`` (or the binding's ``actor_id`` when the row has none, the desktop's ``agent_id ?? actor_id``), ``chat_id``); the first is canonical.
 
-'': a project that has a folder AND an id is known by both keys (the folder's first), so a line written before the folder was attached, or after it moved, is the same project. A project with only one of them keeps its single key."""
+    A project that has a folder AND an id is known by both keys (the folder's first), so a line written before the folder was attached, or after it moved, is the same project. A project with only one of them keeps its single key."""
     scope = row["scope"]
     agent = _row_value(row, "agent_id")
     if agent is None:
@@ -485,7 +485,7 @@ def row_owner_keys(row: Any) -> list[str]:
 
 
 def family_owner_keys(row: Any) -> list[str]:
-    """'': the keys a forget of one line reaches. The personal agent reads two places as ONE subject: its Personal lines (scope ``user_identity``) and its own work knowledge (``agent_repo`` of the One actor family).
+    """The keys a forget of one line reaches. The personal agent reads two places as ONE subject: its Personal lines (scope ``user_identity``) and its own work knowledge (``agent_repo`` of the One actor family).
     Forgetting a line in either also forgets the same words in the other, and the stamp holds for both. Every other subject has no family: its own keys. The desktop twin: ``memoryFamilyOwnerKeys`` (revocations.ts); a shared vector keeps the two equal."""
     own = row_owner_keys(row)
     scope = row["scope"]
@@ -500,7 +500,7 @@ def family_owner_keys(row: Any) -> list[str]:
 
 
 def words_match(content: str, stamp_hash: str, rules: Any = None) -> bool:
-    """'': whether a line's text is "the same words" as a stamp's hash: the stamp's own rule (the text, and the text with one trailing mark taken off or swapped, ``memory_classify.forget_forms``), so the lines a forget blanks
+    """Whether a line's text is "the same words" as a stamp's hash: the stamp's own rule (the text, and the text with one trailing mark taken off or swapped, ``memory_classify.forget_forms``), so the lines a forget blanks
     are exactly the lines the stamp refuses to write again. Without usable rules the exact text. The desktop twin: ``forgetStampHashes`` (revocations.ts)."""
     from . import memory_classify
     from .memory_runtime import _content_hash
@@ -512,7 +512,7 @@ def words_match(content: str, stamp_hash: str, rules: Any = None) -> bool:
 
 ONE_PACK_STAMP_SOURCE = "one-pack:personal-stamp"
 ONE_PACK_STAMP_PREFIX = "one-pack:"
-"""The ``source_memory_id`` an imported move-bundle stamp carries (Agentlas 2.0 O-M2, B1 and B2; ``one_pack._merge_stamps`` writes it, the desktop twin is ``ONE_PACK_STAMP_SOURCE`` in
+"""The ``source_memory_id`` an imported move-bundle stamp carries (``one_pack._merge_stamps`` writes it, the desktop twin is ``ONE_PACK_STAMP_SOURCE`` in
 ``electron/memory/stores.ts``; a vector in the tests keeps the two texts equal). Not a memory id: no row can have it (an import refuses a row whose id starts with the prefix), so the id paths
 (``forgotten_ids``, the recall and hook filters, the catch-up's id blanking) never reach a line through it. A stamp that carries it holds for the owner key it was made for ONLY (the Personal key),
 whatever its number, the switch boundary or the clock: it is the owner's own 'forget this' made on another computer, not a forget of this account's other stores. A stamp without the prefix is read
@@ -526,7 +526,7 @@ def stamp_is_personal_only(source: Any) -> bool:
 def forgotten_hashes(root_db: sqlite3.Connection, *, after: int = 0) -> dict[tuple[str, str], frozenset[str] | None]:
     """(kind, content hash) of the revocations newer than ``after`` -> the owner keys that forget reached. Empty when unreadable (the id path still applies).
 
-': every stamp reaches the OWNER it was made for (the agent, the project, Personal) and no other, whatever its number and whether or not a layout switch was ever turned on. It used to reach the whole account
+    every stamp reaches the OWNER it was made for (the agent, the project, Personal) and no other, whatever its number and whether or not a layout switch was ever turned on. It used to reach the whole account
     (``None``) for every forget after the switch, so the same words in another subject's store were blanked by a forget of someone else's line. A move-bundle stamp (``ONE_PACK_STAMP_SOURCE``) was already its own owner key's only.
     The value type keeps ``None`` for callers written for the old rule; this function no longer returns it."""
     result: dict[tuple[str, str], frozenset[str] | None] = {}
@@ -571,7 +571,7 @@ def _catch_up(ref: StoreRef, db: sqlite3.Connection, root_db: sqlite3.Connection
         applied = int(meta.get("forget_epoch_applied", "0"))
     except ValueError:
         applied = 0
-    #'': a rewrite (VACUUM) that did not finish is kept in the file (``forget_residue_pending``, written with the cursor), so it survives a restart and a kill; only the rewrite is redone, the lines are not blanked again.
+    # A rewrite (VACUUM) that did not finish is kept in the file (``forget_residue_pending``, written with the cursor), so it survives a restart and a kill; only the rewrite is redone, the lines are not blanked again.
     residue_note: str | None = None
     if RESIDUE_PENDING_KEY in meta and not _rewrite_store(ref):
         residue_note = "forget_residue_busy"
@@ -594,7 +594,7 @@ def _catch_up(ref: StoreRef, db: sqlite3.Connection, root_db: sqlite3.Connection
     if hashes:
         # A store that was not connected when a text was forgotten has no id of it in the ledger: the words themselves
         # are what the ledger holds, so the same words in this store go too (by the engine's own text hash).
-        #'': "the same words" is the stamp's own rule (one trailing mark may differ; the kind never takes part when the ruleset is usable), so what is blanked here is what the stamp refuses to write again.
+        # "The same words" is the stamp's own rule (one trailing mark may differ; the kind never takes part when the ruleset is usable), so what is blanked here is what the stamp refuses to write again.
         from . import memory_classify
         from .memory_runtime import _content_hash
         rules = memory_classify.active()
@@ -618,7 +618,7 @@ def _catch_up(ref: StoreRef, db: sqlite3.Connection, root_db: sqlite3.Connection
                         except Exception:  # noqa: BLE001
                             mine = []
                     if not mine:
-                        #'': an owner that cannot be worked out is NOT counted as reached: a delete is never widened by a missing key (only the lines the ledger names by id are blanked), and the line is kept out of
+                        # An owner that cannot be worked out is NOT counted as reached: a delete is never widened by a missing key (only the lines the ledger names by id are blanked), and the line is kept out of
                         # reads at this open (withheld) - the side that never lets a forgotten text out. The desktop twin does the same (stores.ts presentForgotten `unkeyed`).
                         unkeyed.add(row[0])
                         continue
@@ -641,7 +641,7 @@ def _catch_up(ref: StoreRef, db: sqlite3.Connection, root_db: sqlite3.Connection
 
 
 RESIDUE_PENDING_KEY = "forget_residue_pending"
-"""'': ``memory_store_meta`` key of a store whose old pages may still hold a forgotten text (lines blanked, cursor moved, the rewrite not finished: disk full, a reader holds the log, killed). Written in the same transaction as
+"""``memory_store_meta`` key of a store whose old pages may still hold a forgotten text (lines blanked, cursor moved, the rewrite not finished: disk full, a reader holds the log, killed). Written in the same transaction as
 ``forget_epoch_applied`` (``_apply_forgets``), read by ``_catch_up`` on every open (the meta is already read), deleted only after a VACUUM and a clean TRUNCATE checkpoint. The desktop writes and reads the same key
 (``RESIDUE_PENDING_KEY`` in stores.ts). No new table or column."""
 
@@ -696,7 +696,7 @@ def _apply_forgets(ref: StoreRef, ids: list[str], clock: int) -> str | bool:
                        "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (str(clock),))
         writer.execute("INSERT INTO memory_store_meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (RESIDUE_PENDING_KEY, str(clock)))
         writer.commit()
-        #': a page a writer without secure_delete split or rebalanced keeps the old cell bytes in its unused part, where no cell points and the blanking above cannot reach (found by reading every byte of an agent
+        # a page a writer without secure_delete split or rebalanced keeps the old cell bytes in its unused part, where no cell points and the blanking above cannot reach (found by reading every byte of an agent
         # store after its line was forgotten). The store that just held the words is rewritten (one file, every page new); a store is small. A store that is locked keeps its pages for the next open: the ids stay applied, the words
         # may still be in the old pages, and that is told as `forget_residue_busy` by the desktop's twin; here the catch-up has no such note, so the next forget of anything in this store rewrites it again.
         if not _vacuum_and_checkpoint(writer):
@@ -754,7 +754,7 @@ def open_store(ref: StoreRef, owner: str, root_db: sqlite3.Connection, *, create
         except sqlite3.DatabaseError:
             # A store a ``kill -9`` or a power cut left with a hot rollback journal cannot be opened read-only (SQLite cannot roll the journal back through a
             # read-only connection), and it stays that way until something opens it for writing. A writer's path (``create=True``) opens it once for
-            # writing, which rolls the journal back, and looks again (defect 17).
+            # writing, which rolls the journal back, and looks again.
             if not create or not _recover_hot_journal(path):
                 raise
             db = _connect_ro(path)
@@ -862,7 +862,7 @@ _HOOK_AGENT_SQL = f"""SELECT m.id,m.kind,m.content,m.created_at FROM memory_entr
 def hook_rows(root_db: sqlite3.Connection, owner: str, *, project_path: str | None, project_ref_hint: str | None,
               project_id: str | None, actor: str | None) -> tuple[list[tuple[str, str, str, str]], list[str]]:
     """Rows from the project and agent stores for the prompt hook, plus the codes of stores that were skipped or
-    degraded. Never raises. ``project_id`` and ``project_path`` keep the agent store project-limited (N-B08) the way
+    degraded. Never raises. ``project_id`` and ``project_path`` keep the agent store project-limited the way
     the root query does."""
     rows: list[tuple[str, str, str, str]] = []
     notes: list[str] = []
@@ -922,7 +922,7 @@ def merge_rows(*groups: Iterable[tuple[Any, ...]], limit: int = HOOK_LIMIT, acto
 # keeps as a character-for-character copy in electron/memory/schema.ts) is not touched. The ledger tables (tickets,
 # decisions, the forget clock and revocations) stay in the root store only.
 #
-# Agentlas 2.0 adds the turn record (``memory_episodes``) to the slice: a line's turn record goes to the store that owns the line (§2.1, §4.1-3).
+# Agentlas 2.0 K1 adds the turn record (``memory_episodes``) to the slice: a line's turn record goes to the store that owns the line (§4.1-3).
 # Nothing writes an episode into a sub-store yet (K5 moves them); the table is only there, empty. Two deliberate differences from the root's table:
 # the ``FOREIGN KEY(ticket_id) REFERENCES memory_tickets`` clause is left out (the ticket stays in the root, so the reference is by id only and a
 # write with foreign keys on cannot fail on a table the sub-store does not have; a record leaves with its lines, not by cascade), and the table of
@@ -973,7 +973,7 @@ def entries_slice_sql() -> list[str]:
 COLUMNS_KEY = "store_columns"
 COLUMNS_VALUE = "k1"
 K1_COLUMNS = (("memory_entries", "origin_class"), ("memory_entries", "certainty"), ("memory_entries", "derived_by"), ("memory_episodes", "detail_json"))
-"""The columns Agentlas 2.0 adds (§4.1 1-2): a line's origin class, certainty and who derived it; a turn record's detail. All TEXT, all NULL for every
+"""The columns Agentlas 2.0 K1 adds: a line's origin class, certainty and who derived it; a turn record's detail. All TEXT, all NULL for every
 row that exists (nothing is invented for an old row). ``schemas/memory-store.sql`` has them for a store made from now on; ``ensure_k1_columns`` adds them to one made before."""
 
 
@@ -1109,7 +1109,7 @@ def open_store_for_write(ref: StoreRef, owner: str, root_db: sqlite3.Connection)
     try:
         db = sqlite3.connect(str(ref.path), timeout=0.5)
         db.row_factory = sqlite3.Row
-        db.execute("PRAGMA secure_delete=ON")  #': a page this connection splits or rebalances keeps no copy of the cells that moved
+        db.execute("PRAGMA secure_delete=ON")  # a page this connection splits or rebalances keeps no copy of the cells that moved
         db.execute("PRAGMA foreign_keys=ON")
         for statement in entries_slice_sql():  # a store another tool left half made is completed, never rebuilt
             db.execute(statement)
