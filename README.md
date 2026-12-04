@@ -141,7 +141,7 @@ nothing.
 We ran it on public tests that measure how well an AI uses tools. These are
 the tests where it came out ahead.
 
-<p align="center"><img src="assets/readme/bench/on-phone-en.png" alt="Agentlas phone AI vs Claude and GPT-6 Luna: 85.2 on not calling the wrong tool (best of five), 71.8 vs 63.2 on picking the right tool, 64.7 vs 49.3 on knowing when to ask first, and $0 per 1,000 chats" width="880"></p>
+<p align="center"><img src="assets/readme/bench/on-phone-en.png" alt="Agentlas phone AI vs Claude and GPT-6 Luna: 84.3 on not calling the wrong tool (best of five), 72.8 vs 63.2 on picking the right tool, 64.7 vs 49.3 on knowing when to ask first, and $0 per 1,000 chats" width="880"></p>
 
 - **It doesn't grab the wrong tool.** When no tool fits the request, it answers
   instead of guessing. On this test it scored higher than every cloud model

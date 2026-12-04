@@ -139,7 +139,7 @@ Agentlas 폰 앱에는 자체 소형 AI가 들어 있다. 폰 안에서 직접 �
 
 AI가 도구를 얼마나 잘 쓰는지 재는 공개 시험으로 측정했다. 아래는 우리가 앞선 시험이다.
 
-<p align="center"><img src="assets/readme/bench/on-phone-ko.png" alt="Agentlas 폰 AI와 Claude·GPT-6 Luna 비교: 엉뚱한 도구 안 부르기 85.2(다섯 모델 중 1위), 맞는 도구 고르기 71.8 대 63.2, 먼저 물어볼 때 알기 64.7 대 49.3, 대화 1,000번 비용 0원" width="880"></p>
+<p align="center"><img src="assets/readme/bench/on-phone-ko.png" alt="Agentlas 폰 AI와 Claude·GPT-6 Luna 비교: 엉뚱한 도구 안 부르기 84.3(다섯 모델 중 1위), 맞는 도구 고르기 72.8 대 63.2, 먼저 물어볼 때 알기 64.7 대 49.3, 대화 1,000번 비용 0원" width="880"></p>
 
 - **엉뚱한 도구를 안 부른다.** 맞는 도구가 없으면 억지로 부르지 않고 답한다.
   이 시험에서는 Claude Opus 5.5를 포함해 비교한 클라우드 모델 모두보다 높았다.
