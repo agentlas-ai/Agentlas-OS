@@ -47,6 +47,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
+from .i18n import add_language_argument, prepare_argv, t
+
 _O_BINARY = getattr(os, "O_BINARY", 0)  # Windows: os.open() fds are text mode without it
 
 MIGRATION_ID = "project-full-ingest.v1"
@@ -1122,13 +1124,15 @@ def status(project: str | Path) -> dict[str, Any]:
 
 
 def main(argv: list[str] | None = None) -> int:  # pragma: no cover - thin wrapper
+    argv = prepare_argv(argv)
     import argparse
 
-    parser = argparse.ArgumentParser(description="Snapshot and ingest every eligible project document")
+    parser = argparse.ArgumentParser(description=t("Snapshot and ingest every eligible project document"))
+    add_language_argument(parser)
     parser.add_argument("--project", default=".")
     parser.add_argument("--reason", default="explicit")
     parser.add_argument("--status", action="store_true")
-    parser.add_argument("--soul-only", action="store_true", help="re-ingest only .agentlas/project-soul-memory.md")
+    parser.add_argument("--soul-only", action="store_true", help=t("re-ingest only .agentlas/project-soul-memory.md"))
     args = parser.parse_args(argv)
     if args.soul_only:
         payload = refresh_project_soul(args.project)

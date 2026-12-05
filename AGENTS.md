@@ -18,6 +18,7 @@ Use the shipped runtime contracts, schemas, skills, and entrypoints below.
 Runtime packages do not require internal maintainer documentation.
 
 - Canonical entry point: `AGENTS.md`.
+- Localized phrases: `agentlas_cloud/i18n.py` and `agentlas_cloud/locales/<language>/`.
 - Production Ontology Runtime: `ontology/` and `bin/ontology`.
 - Agentlas Cloud runtime: `agentlas_cloud/`,
   `schemas/agentlas-manifest.schema.json`, and `templates/agentlas.json.tpl`.
@@ -93,6 +94,11 @@ Korean and other languages are allowed only for user-facing public copy,
 localized marketplace fields, trigger examples, and sample user inputs. If the
 source material or the user's request is written in Korean, translate the agent
 behavior into English before writing runtime instructions.
+
+This rule covers generated instruction files, not the interface a person reads.
+Command help, prompts and messages are localized through
+`agentlas_cloud/locales/<language>/` and selected with `--lang` or
+`AGENTLAS_LANG`; a missing phrase falls back to English.
 
 ## Operating Loop
 

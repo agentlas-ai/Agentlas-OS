@@ -1,0 +1,25 @@
+{
+  "language": "ru",
+  "domain": "career_graph+runtime_drift",
+  "phrases": {
+    "ACP protocol matrix latest.json (file or URL); 'none' to skip": "Матрица протоколов ACP latest.json (файл или URL); 'none' — пропустить",
+    "ACP registry.json (file or URL); 'none' to skip": "Реестр ACP registry.json (файл или URL); 'none' — пропустить",
+    "Agentlas Career Graph: rebuildable index over local Markdown/JSONL ledgers": "Agentlas Career Graph: перестраиваемый индекс по локальным журналам Markdown/JSONL",
+    "Emit a redacted Hub-safe Career Graph summary": "Вывести очищенную сводку Career Graph, безопасную для Hub",
+    "Fail when the graph is missing, empty, or stale": "Завершиться с ошибкой, если граф отсутствует, пуст или устарел",
+    "Rebuild the derived Career Graph index from canonical ledgers": "Перестроить производный индекс Career Graph из канонических журналов",
+    "Reparse only new or checksum-changed sources and prune deleted projections": "Повторно разобрать только новые источники или источники с изменённой контрольной суммой и удалить проекции удалённых источников",
+    "Search graph nodes and return source refs the agent should inspect": "Найти узлы графа и вернуть ссылки на источники, которые должен проверить агент",
+    "Show a node/edge with source provenance": "Показать узел/ребро с происхождением источника",
+    "Show graph files, source counts, and freshness": "Показать файлы графа, количество источников и свежесть",
+    "Write .agentlas/public-career-card.json": "Записать .agentlas/public-career-card.json",
+    "also write the JSON report to this path (atomic); used by agentlas-one": "также записать JSON-отчёт по этому пути (атомарно); используется agentlas-one",
+    "check-runtime-drift: no drift against ACP registry/matrix": "check-runtime-drift: нет расхождений с реестром/матрицей ACP",
+    "machine-readable output": "машиночитаемый вывод",
+    "no stdout (for background runs)": "без вывода в stdout (для фоновых запусков)",
+    "our runtime registry (file)": "наш реестр рантаймов (файл)",
+    "previous matrix snapshot for capability diff (file or URL)": "предыдущий снимок матрицы для сравнения возможностей (файл или URL)",
+    "show acknowledged findings too": "показать также принятые к сведению находки",
+    "unhandled command": "необработанная команда"
+  }
+}

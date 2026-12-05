@@ -1,0 +1,36 @@
+{
+  "domain": "runtime-messages",
+  "language": "ru",
+  "phrases": {
+    "--chip must name a chip id": "--chip должен указывать id чипа",
+    "--content must not be empty": "--content не может быть пустым",
+    "A sign-in window should have opened. If you do not see it, open this URL: {url}": "Должно было открыться окно входа. Если его не видно, открой этот адрес: {url}",
+    "Open this URL in your browser to sign in: {url}": "Открой этот адрес в браузере для входа: {url}",
+    "Standalone update available: {tag} (current {current}). Run: hephaestus hep-update": "Доступно обновление standalone-рантайма: {tag} (текущая {current}). Запусти: hephaestus hep-update",
+    "agentlas-memory-hook: full-ingest: {kind}: {message}": "agentlas-memory-hook: полная индексация: {kind}: {message}",
+    "agentlas-memory-hook: project recall skipped: {kind}: {message}": "agentlas-memory-hook: выборка по проекту пропущена: {kind}: {message}",
+    "agentlas-memory-hook: {kind}: {message}": "agentlas-memory-hook: {kind}: {message}",
+    "agentlas: pruned {count} old runtime generation(s) from {root}": {
+      "few": "agentlas: удалено {count} старых поколения рантайма из {root}",
+      "many": "agentlas: удалено {count} старых поколений рантайма из {root}",
+      "one": "agentlas: удалено {count} старое поколение рантайма из {root}"
+    },
+    "agentlas: runtime prune skipped: {reason}": "agentlas: очистка рантайма пропущена: {reason}",
+    "check-runtime-drift: acknowledged {count} finding(s) for {days} days": {
+      "few": "check-runtime-drift: находки приняты: {count}, скрыты на {days} дн.",
+      "many": "check-runtime-drift: находок принято: {count}, скрыты на {days} дн.",
+      "one": "check-runtime-drift: находка принята: {count}, скрыта на {days} дн."
+    },
+    "check-runtime-drift: {count} finding(s) — review, do not auto-apply": {
+      "few": "check-runtime-drift: находки: {count} — проверь вручную, не применяй автоматически",
+      "many": "check-runtime-drift: находок: {count} — проверь вручную, не применяй автоматически",
+      "one": "check-runtime-drift: находка: {count} — проверь вручную, не применяй автоматически"
+    },
+    "hephaestus mcp: internal error: {kind}": "hephaestus mcp: внутренняя ошибка: {kind}",
+    "missing RELEASE marker; reinstall with scripts/install-all-runtimes.sh": "нет маркера RELEASE; переустанови через scripts/install-all-runtimes.sh",
+    "process list unavailable": "список процессов недоступен",
+    "python3 shim failed: {error}": "шим python3 не сработал: {error}",
+    "wrote bin/python3 and bin/python3.cmd shim to current Python": "записан шим bin/python3 и bin/python3.cmd на текущий Python",
+    "{host} still records this plugin as {recorded} while the installed files are {installed}; run `{command}`": "{host} всё ещё считает плагин версией {recorded}, а установленные файлы — {installed}; запусти `{command}`"
+  }
+}

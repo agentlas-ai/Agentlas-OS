@@ -61,6 +61,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from . import long_path
+from .i18n import add_language_argument, prepare_argv, t
 from . import memory_classify
 from . import memory_split as split
 from . import memory_stores as ms
@@ -1772,38 +1773,40 @@ def purge(owner: str, ids: Iterable[str], keep: Iterable[str] = ()) -> dict[str,
 # --- command line ---------------------------------------------------------------------------------------------------
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="one_pack", description="Pack, check, import and purge the personal agent's memory (Agentlas 2.0 O-M2); one JSON line per call")
+    argv = prepare_argv(argv)
+    parser = argparse.ArgumentParser(prog="one_pack", description=t("Pack, check, import and purge the personal agent's memory (Agentlas 2.0 O-M2); one JSON line per call"))
+    add_language_argument(parser)
     commands = parser.add_subparsers(dest="command", required=True)
-    export_p = commands.add_parser("export", help="write the Personal bundle (a SQLite file); the sender's store is only read")
+    export_p = commands.add_parser("export", help=t("write the Personal bundle (a SQLite file); the sender's store is only read"))
     export_p.add_argument("--out", required=True)
-    export_p.add_argument("--ids-out", default=None, help="also write the list of ids the bundle holds, for a later purge")
+    export_p.add_argument("--ids-out", default=None, help=t("also write the list of ids the bundle holds, for a later purge"))
     export_p.add_argument("--no-embeddings", action="store_true")
-    export_p.add_argument("--no-stamps", action="store_true", help="carry no forget stamp (the old-record road, where the receiver must not blank its own lines)")
-    export_p.add_argument("--budget-bytes", type=int, default=None, help="leave the embeddings out when the bundle is larger than this")
-    export_p.add_argument("--limit-bytes", type=int, default=None, help="the most the bundle file may be (default: the size check's limit); the newest lines are packed up to it and the rest stay on this computer (partial)")
-    measure_p = commands.add_parser("measure", help="what export (with the same arguments) would pack and how large the bundle file would be, without writing anything")
+    export_p.add_argument("--no-stamps", action="store_true", help=t("carry no forget stamp (the old-record road, where the receiver must not blank its own lines)"))
+    export_p.add_argument("--budget-bytes", type=int, default=None, help=t("leave the embeddings out when the bundle is larger than this"))
+    export_p.add_argument("--limit-bytes", type=int, default=None, help=t("the most the bundle file may be (default: the size check's limit); the newest lines are packed up to it and the rest stay on this computer (partial)"))
+    measure_p = commands.add_parser("measure", help=t("what export (with the same arguments) would pack and how large the bundle file would be, without writing anything"))
     measure_p.add_argument("--no-embeddings", action="store_true")
     measure_p.add_argument("--no-stamps", action="store_true")
     measure_p.add_argument("--budget-bytes", type=int, default=None)
-    measure_p.add_argument("--limit-bytes", type=int, default=None, help="the room the bundle file has (default: the size check's limit)")
-    measure_p.add_argument("--out", default=None, help="the file export will write: also answer whether its folder can take it (outWritable, outFreeBytes, outRoom); nothing is made")
-    ready_p = commands.add_parser("ready", help="whether this computer can take an import, asked before a move starts and without a bundle (read only): engine copies, owner, store, original-wording table")
-    ready_p.add_argument("--engine", action="append", default=[], metavar="ROOT", help="another engine copy to count (the desktop's bundled engine); give the same ones as to import")
-    ready_p.add_argument("--need-bytes", type=int, default=None, help="the room the import needs (the bundle's size is a fair number): the answer then says the free bytes and refuses a disk that has less")
-    check_p = commands.add_parser("check", help="whether a bundle can be imported; also how many of this computer's Personal lines its stamps would blank")
+    measure_p.add_argument("--limit-bytes", type=int, default=None, help=t("the room the bundle file has (default: the size check's limit)"))
+    measure_p.add_argument("--out", default=None, help=t("the file export will write: also answer whether its folder can take it (outWritable, outFreeBytes, outRoom); nothing is made"))
+    ready_p = commands.add_parser("ready", help=t("whether this computer can take an import, asked before a move starts and without a bundle (read only): engine copies, owner, store, original-wording table"))
+    ready_p.add_argument("--engine", action="append", default=[], metavar="ROOT", help=t("another engine copy to count (the desktop's bundled engine); give the same ones as to import"))
+    ready_p.add_argument("--need-bytes", type=int, default=None, help=t("the room the import needs (the bundle's size is a fair number): the answer then says the free bytes and refuses a disk that has less"))
+    check_p = commands.add_parser("check", help=t("whether a bundle can be imported; also how many of this computer's Personal lines its stamps would blank"))
     check_p.add_argument("--bundle", required=True)
-    check_p.add_argument("--no-stamps", action="store_true", help="the import will take no stamp (old-record road): wouldBlank is 0")
-    check_p.add_argument("--limit-bytes", type=int, default=None, help="the largest bundle file to open (default: 8 MiB + 64 KiB; at most 100 MiB + 64 KiB); give the number the sender packed under")
-    check_p.add_argument("--engine", action="append", default=[], metavar="ROOT", help="another engine copy to count (the desktop's bundled engine); give the same ones as to import: the answer then says what import would refuse before it writes")
-    import_p = commands.add_parser("import", help="merge a bundle into this computer's store")
+    check_p.add_argument("--no-stamps", action="store_true", help=t("the import will take no stamp (old-record road): wouldBlank is 0"))
+    check_p.add_argument("--limit-bytes", type=int, default=None, help=t("the largest bundle file to open (default: 8 MiB + 64 KiB; at most 100 MiB + 64 KiB); give the number the sender packed under"))
+    check_p.add_argument("--engine", action="append", default=[], metavar="ROOT", help=t("another engine copy to count (the desktop's bundled engine); give the same ones as to import: the answer then says what import would refuse before it writes"))
+    import_p = commands.add_parser("import", help=t("merge a bundle into this computer's store"))
     import_p.add_argument("--bundle", required=True)
-    import_p.add_argument("--no-stamps", action="store_true", help="the old-record road, for a sender that is not the approved home: take no forget stamp (blank no line of this computer) and no confidence or sensitivity from the bundle; a move does not pass it")
-    import_p.add_argument("--engine", action="append", default=[], metavar="ROOT", help="another engine copy to count (the desktop's bundled engine)")
-    import_p.add_argument("--limit-bytes", type=int, default=None, help="the largest bundle file to open (default: 8 MiB + 64 KiB; at most 100 MiB + 64 KiB); give the same number as to check")
-    import_p.add_argument("--confirm-blank", type=int, default=None, help="the exact number of Personal lines the owner agreed to blank, when it is over the limit")
-    purge_p = commands.add_parser("purge", help="delete the listed Personal rows from this computer's store")
-    purge_p.add_argument("--ids-file", required=True, help="a JSON array of ids")
-    purge_p.add_argument("--keep-ids-file", default=None, help="a JSON array of ids that are NOT deleted (the lines the receiver refused)")
+    import_p.add_argument("--no-stamps", action="store_true", help=t("the old-record road, for a sender that is not the approved home: take no forget stamp (blank no line of this computer) and no confidence or sensitivity from the bundle; a move does not pass it"))
+    import_p.add_argument("--engine", action="append", default=[], metavar="ROOT", help=t("another engine copy to count (the desktop's bundled engine)"))
+    import_p.add_argument("--limit-bytes", type=int, default=None, help=t("the largest bundle file to open (default: 8 MiB + 64 KiB; at most 100 MiB + 64 KiB); give the same number as to check"))
+    import_p.add_argument("--confirm-blank", type=int, default=None, help=t("the exact number of Personal lines the owner agreed to blank, when it is over the limit"))
+    purge_p = commands.add_parser("purge", help=t("delete the listed Personal rows from this computer's store"))
+    purge_p.add_argument("--ids-file", required=True, help=t("a JSON array of ids"))
+    purge_p.add_argument("--keep-ids-file", default=None, help=t("a JSON array of ids that are NOT deleted (the lines the receiver refused)"))
     args = parser.parse_args(argv)
     from .memory_runtime import owner_binding
 

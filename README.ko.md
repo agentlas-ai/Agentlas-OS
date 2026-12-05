@@ -102,6 +102,21 @@ Python 3, `curl`, `tar` 가 필요하다. macOS·Linux 용이며, Windows(Git Ba
 ~/.agentlas/os-bin/agentlas-os contract verify ./my-agent --mode single   # 아직 비어 있는 자리를 전부 보여 준다
 ```
 
+## 언어
+
+런타임이 출력하는 모든 문장은 소스가 아니라 문구 카탈로그에 있습니다:
+`agentlas_cloud/locales/<language>/`. 현재 영어, 한국어, 러시아어가 포함됩니다.
+
+```bash
+AGENTLAS_LANG=ru ~/.agentlas/os-bin/agentlas-os --help
+~/.agentlas/os-bin/agentlas-os --lang ko doctor
+```
+
+언어는 JSON 문구 파일 디렉터리 하나입니다. `agentlas_cloud/locales/ru/`를 복사해 값만
+번역하고 키는 그대로 두면 되고, `python3 -m agentlas_cloud.i18n audit`로 아직 빠진 문구를
+확인할 수 있습니다. 번역이 없는 문구는 영어로 표시되므로 일부만 번역해도 명령이 깨지지
+않으며, 기계가 읽는 출력(JSON, 상태 코드, 파일 경로)은 번역하지 않습니다.
+
 ## 터미널 말고 앱으로
 
 Agentlas Desktop 은 에이전트에게 작업 공간을 준다.

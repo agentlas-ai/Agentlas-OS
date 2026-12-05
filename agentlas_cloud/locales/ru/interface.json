@@ -1,0 +1,22 @@
+{
+  "domain": "interface",
+  "language": "ru",
+  "phrases": {
+    "Acknowledge the current findings and hide them for {days} days": "Принять текущие находки и скрыть их на {days} дн.",
+    "Interface language for this command ({languages})": "Язык интерфейса для этой команды ({languages})",
+    "Target host prompt file. Repeatable; defaults to {targets}.": "Целевой файл промпта хоста. Можно указывать несколько раз; по умолчанию {targets}.",
+    "ambiguous option: %(option)s could match %(matches)s": "неоднозначный параметр: %(option)s может означать %(matches)s",
+    "expected at most one argument": "ожидается не более одного аргумента",
+    "expected one argument": "ожидается один аргумент",
+    "expected one or more arguments": "ожидается один или несколько аргументов",
+    "ignored explicit argument %r": "явный аргумент %r проигнорирован",
+    "invalid choice: %(value)r (choose from %(choices)s)": "недопустимое значение: %(value)r (допустимо: %(choices)s)",
+    "options": "параметры",
+    "positional arguments": "позиционные аргументы",
+    "show program's version number and exit": "показать версию программы и выйти",
+    "show this help message and exit": "показать эту справку и выйти",
+    "the following arguments are required: %s": "обязательные аргументы: %s",
+    "unrecognized arguments: %s": "нераспознанные аргументы: %s",
+    "usage: ": "использование: "
+  }
+}

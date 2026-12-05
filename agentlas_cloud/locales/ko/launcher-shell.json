@@ -1,0 +1,19 @@
+{
+  "domain": "launcher-shell",
+  "language": "ko",
+  "phrases": {
+    "  hephaestus upload <agent-folder> --visibility marketplace    # Agentlas Hub": "  hephaestus upload <agent-folder> --visibility marketplace    # Agentlas Hub",
+    "  hephaestus upload <agent-folder> --visibility private-link   # Cloud": "  hephaestus upload <agent-folder> --visibility private-link   # Cloud",
+    "%s: '%s' is not a hephaestus command.": "%s: '%s'은(는) hephaestus 명령이 아닙니다.",
+    "%s: release metadata is missing.": "%s: 릴리스 메타데이터가 없습니다.",
+    "%s: unknown runtime command: %s": "%s: 알 수 없는 런타임 명령: %s",
+    "Contradictory upload destinations: both %s and %s were requested.": "업로드 대상이 서로 다릅니다: %s와 %s가 함께 지정되었습니다.",
+    "Missing value for %s.": "%s 값이 없습니다.",
+    "Missing value for --visibility. Use private-link or marketplace.": "--visibility 값이 없습니다. private-link 또는 marketplace를 사용하세요.",
+    "No upload performed. Choose Cloud or Agentlas Hub in the chat, then run one explicit command:": "업로드가 수행되지 않았습니다. 채팅에서 Cloud 또는 Agentlas Hub를 선택하고 명령을 하나만 실행하세요:",
+    "See: %s --help  ·  to route it as a request: %s \"%s …\"": "확인: %s --help  ·  요청으로 라우팅: %s \"%s …\"",
+    "Select 1 or 2: ": "1 또는 2 선택: ",
+    "Unknown upload visibility: %s. Use private-link or marketplace.": "알 수 없는 upload visibility: %s. private-link 또는 marketplace를 사용하세요.",
+    "Upload cancelled. Choose 1 for Cloud or 2 for Agentlas Hub.": "업로드가 취소되었습니다. Cloud는 1, Agentlas Hub는 2입니다."
+  }
+}

@@ -42,6 +42,7 @@ from typing import Any, Callable, Iterable, Iterator, NamedTuple
 from . import agent_home
 from . import long_path
 from . import memory_stores as ms
+from .i18n import add_language_argument, prepare_argv, t
 from .memory_actor_family import DESKTOP_ONE_ACTOR_ID, is_one_memory_actor
 from .memory_scopes import contract, owner_scope_of
 from .project_identity import MARKER_RELATIVE
@@ -1313,52 +1314,54 @@ class _JsonArgumentParser(argparse.ArgumentParser):
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = prepare_argv(argv)
     for stream in (sys.stdout, sys.stdin):   # the answers carry memory text (Korean among it): UTF-8 whatever the console's code page is
         try:
             stream.reconfigure(encoding="utf-8")
         except (AttributeError, ValueError, OSError):
             pass
     _JsonArgumentParser.argv = list(sys.argv[1:] if argv is None else argv)
-    parser = _JsonArgumentParser(prog="first_run", description="What the 2.0 first-run migration would do. Reads only; one JSON line per call.")
+    parser = _JsonArgumentParser(prog="first_run", description=t("What the 2.0 first-run migration would do. Reads only; one JSON line per call."))
+    add_language_argument(parser)
     commands = parser.add_subparsers(dest="command", required=True)
-    plan_p = commands.add_parser("plan", help="counts and hashed identifiers only: no memory text, no path")
-    plan_p.add_argument("--json", action="store_true", help="one JSON line (the default)")
-    plan_p.add_argument("--pretty", action="store_true", help="a table for people instead of the JSON line")
-    plan_p.add_argument("--project", action="append", default=[], metavar="[ID=]FOLDER", help="a project folder the app knows (repeat)")
-    plan_p.add_argument("--projects-under", action="append", default=[], metavar="DIR", help="look for project folders up to 3 levels under DIR (repeat)")
-    plan_p.add_argument("--agent-routes", default=None, metavar="FILE", help="the desktop's agent-routes.json, to tell why an agent has no folder")
-    plan_p.add_argument("--project-name", action="append", default=[], metavar="ID=NAME", help="a registered project's name in the app (repeat); the folder's name when none")
-    plan_p.add_argument("--show-agent-ids", action="store_true", help="name agents by id (default: first 8 hex digits of the id's sha256)")
-    plan_p.add_argument("--owner-store", default=None, metavar="STORE8", help="another owner's store on this computer, by the store8 the report lists")
-    steps_p = commands.add_parser("steps", help="the engine's steps of the migration, in order, one JSON line; safe to call again")
-    steps_p.add_argument("--only", action="append", default=[], choices=STEP_NAMES, help="run just these steps (repeat)")
-    steps_p.add_argument("--homes-ready", action="store_true", help="the desktop has made the agent folders: memory_move may turn the split layout on")
-    steps_p.add_argument("--engine", action="append", default=[], metavar="ROOT", help="another engine copy to count (the desktop's bundled engine)")
-    steps_p.add_argument("--budget-seconds", type=float, default=2.0, help="time per step before it answers `remaining` (0 = no limit for empty_turns and memory_move)")
-    steps_p.add_argument("--no-updater", action="store_true", help="engine_copies only reads; it does not run the installed engine's updater")
-    steps_p.add_argument("--check", action="store_true", help="read only: report what is left, run nothing")
-    steps_p.add_argument("--removed-agents-stdin", action="store_true", help='tidy: the agent ids the app says are removed, as {"agents":["ID"]} on standard input')
+    plan_p = commands.add_parser("plan", help=t("counts and hashed identifiers only: no memory text, no path"))
+    plan_p.add_argument("--json", action="store_true", help=t("one JSON line (the default)"))
+    plan_p.add_argument("--pretty", action="store_true", help=t("a table for people instead of the JSON line"))
+    plan_p.add_argument("--project", action="append", default=[], metavar="[ID=]FOLDER", help=t("a project folder the app knows (repeat)"))
+    plan_p.add_argument("--projects-under", action="append", default=[], metavar="DIR", help=t("look for project folders up to 3 levels under DIR (repeat)"))
+    plan_p.add_argument("--agent-routes", default=None, metavar="FILE", help=t("the desktop's agent-routes.json, to tell why an agent has no folder"))
+    plan_p.add_argument("--project-name", action="append", default=[], metavar="ID=NAME", help=t("a registered project's name in the app (repeat); the folder's name when none"))
+    plan_p.add_argument("--show-agent-ids", action="store_true", help=t("name agents by id (default: first 8 hex digits of the id's sha256)"))
+    plan_p.add_argument("--owner-store", default=None, metavar="STORE8", help=t("another owner's store on this computer, by the store8 the report lists"))
+    steps_p = commands.add_parser("steps", help=t("the engine's steps of the migration, in order, one JSON line; safe to call again"))
+    steps_p.add_argument("--only", action="append", default=[], choices=STEP_NAMES, help=t("run just these steps (repeat)"))
+    steps_p.add_argument("--homes-ready", action="store_true", help=t("the desktop has made the agent folders: memory_move may turn the split layout on"))
+    steps_p.add_argument("--engine", action="append", default=[], metavar="ROOT", help=t("another engine copy to count (the desktop's bundled engine)"))
+    steps_p.add_argument("--budget-seconds", type=float, default=2.0, help=t("time per step before it answers `remaining` (0 = no limit for empty_turns and memory_move)"))
+    steps_p.add_argument("--no-updater", action="store_true", help=t("engine_copies only reads; it does not run the installed engine's updater"))
+    steps_p.add_argument("--check", action="store_true", help=t("read only: report what is left, run nothing"))
+    steps_p.add_argument("--removed-agents-stdin", action="store_true", help=t('tidy: the agent ids the app says are removed, as {"agents":["ID"]} on standard input'))
     steps_p.add_argument("--owner-store", default=None, metavar="STORE8")
-    reclassify_p = commands.add_parser("reclassify", help="5a: move the lines learned in exactly one project folder to that project; one JSON line; safe to call again")
-    reclassify_p.add_argument("--project", action="append", default=[], metavar="[ID=]FOLDER", help="a project folder the app knows (repeat)")
+    reclassify_p = commands.add_parser("reclassify", help=t("5a: move the lines learned in exactly one project folder to that project; one JSON line; safe to call again"))
+    reclassify_p.add_argument("--project", action="append", default=[], metavar="[ID=]FOLDER", help=t("a project folder the app knows (repeat)"))
     reclassify_p.add_argument("--projects-under", action="append", default=[], metavar="DIR")
-    reclassify_p.add_argument("--project-name", action="append", default=[], metavar="ID=NAME", help="a registered project's name in the app (repeat)")
-    reclassify_p.add_argument("--projects-stdin", action="store_true", help='the project list as one JSON object on standard input ({"projects":["ID=FOLDER"],"under":["DIR"],"names":["ID=NAME"]}), '
-                              'added to the flags above: a command line cannot carry a long list (an engine without this flag answers bad_arguments)')
-    reclassify_p.add_argument("--budget-seconds", type=float, default=2.0, help="time before it answers `remaining`/`budget` (0 = no limit)")
+    reclassify_p.add_argument("--project-name", action="append", default=[], metavar="ID=NAME", help=t("a registered project's name in the app (repeat)"))
+    reclassify_p.add_argument("--projects-stdin", action="store_true", help=t('the project list as one JSON object on standard input ({"projects":["ID=FOLDER"],"under":["DIR"],"names":["ID=NAME"]}), '
+                              'added to the flags above: a command line cannot carry a long list (an engine without this flag answers bad_arguments)'))
+    reclassify_p.add_argument("--budget-seconds", type=float, default=2.0, help=t("time before it answers `remaining`/`budget` (0 = no limit)"))
     reclassify_p.add_argument("--owner-store", default=None, metavar="STORE8")
-    undo_p = commands.add_parser("undo", help="put one reclassified line back as it was")
+    undo_p = commands.add_parser("undo", help=t("put one reclassified line back as it was"))
     undo_p.add_argument("--memory-id", required=True)
     undo_p.add_argument("--owner-store", default=None, metavar="STORE8")
-    cand_p = commands.add_parser("label_candidates", help="5b: the next lines about the owner as a person, as numbered text for a model (starts one attempt)")
-    cand_p.add_argument("--limit", type=int, default=40, help="lines per call (10 for a local model)")
+    cand_p = commands.add_parser("label_candidates", help=t("5b: the next lines about the owner as a person, as numbered text for a model (starts one attempt)"))
+    cand_p.add_argument("--limit", type=int, default=40, help=t("lines per call (10 for a local model)"))
     cand_p.add_argument("--owner-store", default=None, metavar="STORE8")
-    apply_p = commands.add_parser("apply_labels", help="5b: apply the model's answers (JSON on stdin or --answers FILE) in one transaction with the progress key")
-    apply_p.add_argument("--answers", default="-", metavar="FILE", help="a JSON file, `-` for stdin")
+    apply_p = commands.add_parser("apply_labels", help=t("5b: apply the model's answers (JSON on stdin or --answers FILE) in one transaction with the progress key"))
+    apply_p.add_argument("--answers", default="-", metavar="FILE", help=t("a JSON file, `-` for stdin"))
     apply_p.add_argument("--owner-store", default=None, metavar="STORE8")
-    state_p = commands.add_parser("llm_state", help="5b: the progress key, whether 5a is finished, whether this computer is the personal agent's home (read only)")
+    state_p = commands.add_parser("llm_state", help=t("5b: the progress key, whether 5a is finished, whether this computer is the personal agent's home (read only)"))
     state_p.add_argument("--owner-store", default=None, metavar="STORE8")
-    vacuum_p = commands.add_parser("vacuum", help="one VACUUM of the root when it is worth it (the app runs it as it ends)")
+    vacuum_p = commands.add_parser("vacuum", help=t("one VACUUM of the root when it is worth it (the app runs it as it ends)"))
     vacuum_p.add_argument("--timeout-seconds", type=float, default=5.0)
     vacuum_p.add_argument("--owner-store", default=None, metavar="STORE8")
     args = parser.parse_args(argv)

@@ -26,6 +26,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from .i18n import t
+
 # The launcher supports both direct script and package execution.
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -4060,7 +4062,7 @@ def _main(argv: list[str]) -> int:
         out = status(root)
     elif args.command == "emit":
         if not args.content.strip():
-            print("--content must not be empty", flush=True)
+            print(t("--content must not be empty"), flush=True)
             return 2
         out = emit_ticket(
             root, content=args.content, kind=args.kind, scope=args.scope,
@@ -4076,7 +4078,7 @@ def _main(argv: list[str]) -> int:
         out = {"chips": list_chips(root, args.chip_status)}
     elif args.command in ("promote", "reject"):
         if not args.chip.strip():
-            print("--chip must name a chip id", flush=True)
+            print(t("--chip must name a chip id"), flush=True)
             return 2
         decide = promote_chip if args.command == "promote" else reject_chip
         out = decide(root, args.chip.strip(), args.reason)
