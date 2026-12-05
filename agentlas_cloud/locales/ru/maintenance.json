@@ -1,0 +1,15 @@
+{
+  "language": "ru",
+  "domain": "memory_split+project_full_ingest",
+  "phrases": {
+    "Move memory rows into their own stores; one JSON line per call": "Перенести строки памяти в собственные хранилища; одна строка JSON на вызов",
+    "Snapshot and ingest every eligible project document": "Создать снимок и проиндексировать каждый подходящий документ проекта",
+    "also print one JSON line per batch before the final line": "также выводить одну строку JSON на каждый батч перед финальной строкой",
+    "another id of the same agent (owner.json ids[]); used when the folder is already gone": "другой ID того же агента (owner.json ids[]); используется, когда папка уже удалена",
+    "call BEFORE the agent's folder is deleted; --alias repeats for the ids in its owner.json ids[]": "вызывать ДО удаления папки агента; --alias повторяется для ID в его owner.json ids[]",
+    "call BEFORE the project's folder is deleted, with both --project-id (the uid) and --project-path": "вызывать ДО удаления папки проекта, указав и --project-id (uid), и --project-path",
+    "never VACUUM in this call (the app runs `vacuum` as it ends)": "никогда не выполнять VACUUM в этом вызове (приложение запускает `vacuum` при завершении)",
+    "one VACUUM of the root when it is worth it; reports bytes only when it ran": "один VACUUM корня, когда это оправдано; сообщать байты, только если он выполнялся",
+    "re-ingest only .agentlas/project-soul-memory.md": "повторно индексировать только .agentlas/project-soul-memory.md"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "domain": "runtime-messages",
+  "language": "en",
+  "phrases": {
+    "agentlas: pruned {count} old runtime generation(s) from {root}": {
+      "many": "agentlas: pruned {count} old runtime generations from {root}",
+      "one": "agentlas: pruned {count} old runtime generation from {root}"
+    },
+    "check-runtime-drift: acknowledged {count} finding(s) for {days} days": {
+      "many": "check-runtime-drift: acknowledged {count} findings for {days} days",
+      "one": "check-runtime-drift: acknowledged {count} finding for {days} days"
+    },
+    "check-runtime-drift: {count} finding(s) — review, do not auto-apply": {
+      "many": "check-runtime-drift: {count} findings — review, do not auto-apply",
+      "one": "check-runtime-drift: {count} finding — review, do not auto-apply"
+    }
+  }
+}

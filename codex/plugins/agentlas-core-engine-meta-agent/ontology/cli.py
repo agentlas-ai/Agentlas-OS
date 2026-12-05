@@ -7,6 +7,23 @@ from pathlib import Path
 from typing import Any
 import webbrowser
 
+try:
+    from agentlas_cloud.i18n import add_language_argument, get_language, prepare_argv, t
+except ModuleNotFoundError:  # this package also runs without the engine
+    def t(phrase: str, /, **params: object) -> str:
+        return phrase
+
+    def prepare_argv(argv):
+        import sys
+
+        return list(sys.argv[1:] if argv is None else argv)
+
+    def add_language_argument(parser) -> None:
+        return None
+
+    def get_language() -> str:
+        return "en"
+
 from .runtime import DEFAULT_DB_PATH, OntologyRuntime, RuntimeConfig
 
 RUNTIME_CONFIG_FILE = "ontology-runtime.json"
@@ -15,57 +32,59 @@ INBOX_DIR = "ontology-inbox"
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ontology", description="Hephaestus local-first ontology runtime")
-    parser.add_argument("--db", default=None, help="SQLite runtime database path")
+    argv = prepare_argv(argv)
+    parser = argparse.ArgumentParser(prog="ontology", description=t("Hephaestus local-first ontology runtime"))
+    add_language_argument(parser)
+    parser.add_argument("--db", default=None, help=t("SQLite runtime database path"))
     parser.add_argument(
         "--embedding-adapter",
         default="auto",
         choices=["auto", "hash", "model2vec"],
-        help="Local-only embedding adapter (default: auto; verified Model2Vec then degraded hash fallback)",
+        help=t("Local-only embedding adapter (default: auto; verified Model2Vec then degraded hash fallback)"),
     )
     parser.add_argument(
         "--local-model-path",
-        help="Optional verified local Model2Vec asset override; runtime never downloads a model",
+        help=t("Optional verified local Model2Vec asset override; runtime never downloads a model"),
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    auto = sub.add_parser("auto", help="Safely activate and sync a project ontology")
+    auto = sub.add_parser("auto", help=t("Safely activate and sync a project ontology"))
     auto.add_argument("project", nargs="?", default=".")
-    auto.add_argument("--scope", default="internal", choices=["public", "internal", "private"], help="Default ingest scope")
-    auto.add_argument("--no-ingest", action="store_true", help="Only create activation files")
+    auto.add_argument("--scope", default="internal", choices=["public", "internal", "private"], help=t("Default ingest scope"))
+    auto.add_argument("--no-ingest", action="store_true", help=t("Only create activation files"))
 
-    sources = sub.add_parser("sources", help="Registered source commands")
+    sources = sub.add_parser("sources", help=t("Registered source commands"))
     sources_sub = sources.add_subparsers(dest="sources_command", required=True)
-    source_add = sources_sub.add_parser("add", help="Register one source path for this project")
+    source_add = sources_sub.add_parser("add", help=t("Register one source path for this project"))
     source_add.add_argument("path")
     source_add.add_argument("--project", default=".")
     source_add.add_argument("--scope", default="internal", choices=["public", "internal", "private"])
     source_add.add_argument("--kind", default="project", choices=["project", "company", "personal"])
     source_add.add_argument("--no-ingest", action="store_true")
-    source_list = sources_sub.add_parser("list", help="List registered source paths")
+    source_list = sources_sub.add_parser("list", help=t("List registered source paths"))
     source_list.add_argument("--project", default=".")
 
-    ingest = sub.add_parser("ingest", help="Ingest a file or directory")
+    ingest = sub.add_parser("ingest", help=t("Ingest a file or directory"))
     ingest.add_argument("path")
-    ingest.add_argument("--scope", default="internal", choices=["public", "internal", "private"], help="Access/privacy scope")
+    ingest.add_argument("--scope", default="internal", choices=["public", "internal", "private"], help=t("Access/privacy scope"))
     ingest.add_argument("--parent-source-id")
 
-    query = sub.add_parser("query", help="Run GraphRAG query")
+    query = sub.add_parser("query", help=t("Run GraphRAG query"))
     query.add_argument("question")
     query.add_argument("--agent")
-    query.add_argument("--scope", action="append", choices=["public", "internal", "private"], help="Allowed scope; repeatable")
+    query.add_argument("--scope", action="append", choices=["public", "internal", "private"], help=t("Allowed scope; repeatable"))
     query.add_argument("--limit", type=int, default=5)
     query.add_argument("--experience-token-budget", type=int, default=800)
     query.add_argument("--experience-top-k", type=int, default=8)
     query.add_argument(
         "--record-memory",
         action="store_true",
-        help="Opt in to Memory Curator suggestions and working-memory cache writes; recall is read-only by default",
+        help=t("Opt in to Memory Curator suggestions and working-memory cache writes; recall is read-only by default"),
     )
 
-    experience = sub.add_parser("experience", help="Agent-scoped experience projection commands")
+    experience = sub.add_parser("experience", help=t("Agent-scoped experience projection commands"))
     experience_sub = experience.add_subparsers(dest="experience_command", required=True)
-    experience_ingest = experience_sub.add_parser("ingest", help="Upsert one rebuildable local experience projection")
+    experience_ingest = experience_sub.add_parser("ingest", help=t("Upsert one rebuildable local experience projection"))
     experience_ingest.add_argument("summary")
     experience_ingest.add_argument("--agent", required=True)
     experience_ingest.add_argument("--tag", action="append", default=[])
@@ -75,10 +94,10 @@ def main(argv: list[str] | None = None) -> int:
     experience_ingest.add_argument("--kind", default="experience")
     experience_ingest.add_argument("--source-memory-id")
     experience_ingest.add_argument("--source-updated-at")
-    experience_ingest.add_argument("--source-refs-json", default="[]", help="JSON array of provenance refs")
+    experience_ingest.add_argument("--source-refs-json", default="[]", help=t("JSON array of provenance refs"))
     experience_ingest.add_argument("--suggested-scope", default="agent_repo")
     experience_ingest.add_argument("--similar-threshold", type=float, default=0.72)
-    experience_query = experience_sub.add_parser("query", help="Read-only lexical+cosine RRF recall")
+    experience_query = experience_sub.add_parser("query", help=t("Read-only lexical+cosine RRF recall"))
     experience_query.add_argument("question")
     experience_query.add_argument("--agent", required=True)
     experience_query.add_argument("--scope", action="append", choices=["public", "internal", "private"])
@@ -86,58 +105,58 @@ def main(argv: list[str] | None = None) -> int:
     experience_query.add_argument("--top-k", type=int, default=8)
     experience_backfill = experience_sub.add_parser(
         "graph-backfill",
-        help="Build similar_to neighborhoods (graph spread) for memories indexed before they existed",
+        help=t("Build similar_to neighborhoods (graph spread) for memories indexed before they existed"),
     )
-    experience_backfill.add_argument("--agent", help="Limit to one agent id (default: all)")
-    experience_backfill.add_argument("--budget-seconds", type=float, help="Stop early and report partial")
-    experience_backfill.add_argument("--all", action="store_true", help="Rescan tickets that already have neighbors")
+    experience_backfill.add_argument("--agent", help=t("Limit to one agent id (default: all)"))
+    experience_backfill.add_argument("--budget-seconds", type=float, help=t("Stop early and report partial"))
+    experience_backfill.add_argument("--all", action="store_true", help=t("Rescan tickets that already have neighbors"))
 
-    graph = sub.add_parser("graph", help="Graph commands")
+    graph = sub.add_parser("graph", help=t("Graph commands"))
     graph_sub = graph.add_subparsers(dest="graph_command", required=True)
-    entity = graph_sub.add_parser("entity", help="Show entity graph slice")
+    entity = graph_sub.add_parser("entity", help=t("Show entity graph slice"))
     entity.add_argument("name")
 
-    memory = sub.add_parser("memory", help="Memory Curator bridge commands")
+    memory = sub.add_parser("memory", help=t("Memory Curator bridge commands"))
     memory_sub = memory.add_subparsers(dest="memory_command", required=True)
-    candidates = memory_sub.add_parser("candidates", help="List Memory Curator candidate tickets")
+    candidates = memory_sub.add_parser("candidates", help=t("List Memory Curator candidate tickets"))
     candidates.add_argument("--status")
-    decide = memory_sub.add_parser("decide", help="Record candidate review state")
+    decide = memory_sub.add_parser("decide", help=t("Record candidate review state"))
     decide.add_argument("ticket_id")
     decide.add_argument("decision", choices=["approve", "reject", "quarantine", "supersede", "deprecate"])
     decide.add_argument("--reason", required=True)
-    decide.add_argument("--target", help="With supersede/deprecate: the ticket that replaces this one (records a structural supersedes edge)")
+    decide.add_argument("--target", help=t("With supersede/deprecate: the ticket that replaces this one (records a structural supersedes edge)"))
 
-    dedup = memory_sub.add_parser("dedup", help="Detect semantically similar candidate tickets using local vector cosine")
-    dedup.add_argument("--threshold", type=float, default=0.72, help="Local vector cosine threshold in (0,1], default 0.72")
+    dedup = memory_sub.add_parser("dedup", help=t("Detect semantically similar candidate tickets using local vector cosine"))
+    dedup.add_argument("--threshold", type=float, default=0.72, help=t("Local vector cosine threshold in (0,1], default 0.72"))
 
-    mem_graph = memory_sub.add_parser("graph", help="Show a candidate ticket with its relation edges")
+    mem_graph = memory_sub.add_parser("graph", help=t("Show a candidate ticket with its relation edges"))
     mem_graph.add_argument("ticket_id")
 
-    mem_link = memory_sub.add_parser("link", help="Record a typed relation edge between two tickets")
+    mem_link = memory_sub.add_parser("link", help=t("Record a typed relation edge between two tickets"))
     mem_link.add_argument("from_ticket")
     mem_link.add_argument("to_ticket")
     mem_link.add_argument("link_type", choices=["similar_to", "supersedes", "contradicts"])
     mem_link.add_argument("--reason", required=True)
     mem_link.add_argument("--score", type=float, default=1.0)
 
-    working = sub.add_parser("working-memory", help="Agent Working Memory commands")
+    working = sub.add_parser("working-memory", help=t("Agent Working Memory commands"))
     working_sub = working.add_subparsers(dest="working_command", required=True)
-    read = working_sub.add_parser("read", help="Read agent hot cache")
+    read = working_sub.add_parser("read", help=t("Read agent hot cache"))
     read.add_argument("--agent", required=True)
     read.add_argument("--include-expired", action="store_true")
-    prune = working_sub.add_parser("prune", help="Expire/evict stale cache entries")
+    prune = working_sub.add_parser("prune", help=t("Expire/evict stale cache entries"))
     prune.add_argument("--agent", required=True)
     prune.add_argument("--min-importance", type=float, default=0.0)
 
-    gui = sub.add_parser("gui", help="Create and open a project-local ontology GUI")
+    gui = sub.add_parser("gui", help=t("Create and open a project-local ontology GUI"))
     gui.add_argument("project", nargs="?", default=".")
-    gui.add_argument("--scope", default="internal", choices=["public", "internal", "private"], help="Default ingest scope")
-    gui.add_argument("--no-ingest", action="store_true", help="Only create activation and GUI files")
-    gui.add_argument("--no-open", action="store_true", help="Create the GUI file without opening a browser")
+    gui.add_argument("--scope", default="internal", choices=["public", "internal", "private"], help=t("Default ingest scope"))
+    gui.add_argument("--no-ingest", action="store_true", help=t("Only create activation and GUI files"))
+    gui.add_argument("--no-open", action="store_true", help=t("Create the GUI file without opening a browser"))
 
-    sub.add_parser("verify", help="Run runtime integrity verification")
+    sub.add_parser("verify", help=t("Run runtime integrity verification"))
 
-    storage = sub.add_parser("storage", help="Storage backup/export/import")
+    storage = sub.add_parser("storage", help=t("Storage backup/export/import"))
     storage_sub = storage.add_subparsers(dest="storage_command", required=True)
     backup = storage_sub.add_parser("backup")
     backup.add_argument("destination")
@@ -316,7 +335,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         emit(result)
         return payload_exit_code(result)
-    parser.error("unhandled command")
+    parser.error(t("unhandled command"))
     return 2
 
 
@@ -568,7 +587,7 @@ def render_gui(
     gui_dir.mkdir(parents=True, exist_ok=True)
     gui_path = gui_dir / "index.html"
     sources = read_source_manifest(agentlas_dir).get("sources", [])
-    html_text = build_gui_html(activation, sources)
+    html_text = localize_gui_markup(build_gui_html(activation, sources))
     gui_path.write_text(html_text, encoding="utf-8")
     gui_url = gui_path.resolve().as_uri()
     opened = False
@@ -590,6 +609,111 @@ def render_gui(
     }
 
 
+_GUI_SCOPE_WORDS = frozenset({"all", "public", "internal", "private", "project", "personal", "company"})
+
+# Static markup of the dashboard. The generated HTML keeps these sentences in
+# the template; the render pass below swaps the ones a catalog translates, so the
+# page follows the same language as the command that produced it.
+_GUI_MARKUP_TEXT = (
+    "Ontology Command Center",
+    "Ontology navigation",
+    "Hephaestus Ontology",
+    "Workspace",
+    "Overview",
+    "Graph",
+    "Sources",
+    "Ask",
+    "Memory",
+    "Commands",
+    "Runtime",
+    "Indexed sources",
+    "Palette",
+    "Copy slash",
+    "Resync",
+    "Runtime Scope",
+    "Project-local only",
+    "Inbox",
+    "Database",
+    "Source chips",
+    "Ask Ontology",
+    "GraphRAG query surface",
+    "private opt-in",
+    "What does this company depend on?",
+    "Preview query",
+    "Copy CLI",
+    "Evidence-first answer path",
+    "Queries return chunks, entities, relation edges, source spans, and Memory Curator candidate suggestions.",
+    "Sync Activity",
+    "Registered Sources",
+    "Inbox and explicit registrations only",
+    "Copy add",
+    "All",
+    "Public",
+    "Internal",
+    "Private",
+    "Local GraphRAG command builder",
+    "Project Helios Memory Curator",
+    "Copy command",
+    "Ready",
+    "Command builder ready. Scope and query determine the copied command.",
+    "Memory Candidate Queue",
+    "Ontology suggests, Memory Curator decides",
+    "direct durable writes blocked",
+    "Command Palette",
+    "Copy exact commands",
+    "Dashboard and current runtime status",
+    "Knowledge Graph",
+    "Obsidian-style graph workspace",
+    "Search and filter project-approved sources",
+    "Build a local GraphRAG query command",
+    "Curator-ready suggestions",
+    "Knowledge Graph preview",
+    "Source scope filter",
+    "Filter sources",
+    "Query scope",
+    "Ontology command palette",
+    "Search views and commands",
+    "Copied",
+    "Command",
+    "Search plan",
+    "Memory bridge",
+    "Candidate tickets can be suggested, but durable memory promotion stays with Memory Curator.",
+)
+
+_GUI_SCRIPT_TEXT = (
+    "Copied",
+    "Project ontology query",
+    "Queue status updated",
+)
+
+
+__i18n_phrases__ = _GUI_MARKUP_TEXT + _GUI_SCRIPT_TEXT
+
+
+def localize_gui_markup(html_text: str) -> str:
+    """Translate the static dashboard markup into the active language."""
+    language = get_language()
+    if language == "en":
+        return html_text
+    text = html_text.replace('<html lang="en">', f'<html lang="{html.escape(language)}">')
+    for english in _GUI_MARKUP_TEXT:
+        translated = t(english)
+        if translated == english:
+            continue
+        text = text.replace(f">{english}<", f">{translated}<")
+        for attribute in ("placeholder", "aria-label", "title"):
+            text = text.replace(f'{attribute}="{english}"', f'{attribute}="{translated}"')
+    for english in _GUI_SCRIPT_TEXT:
+        translated = t(english)
+        if translated != english:
+            # The page script uses single-quoted literals, so a translated
+            # apostrophe must not close one.
+            safe = translated.replace("\\", "\\\\").replace("'", "\\'")
+            text = text.replace(f"'{english}'", f"'{safe}'")
+            text = text.replace(f'"{english}"', f'"{safe}"')
+    return text
+
+
 def build_gui_html(activation: dict[str, Any], sources: list[dict[str, Any]]) -> str:
     verify_counts = activation.get("verify", {}).get("counts", {})
     sync_results = activation.get("sync_results", [])
@@ -603,11 +727,11 @@ def build_gui_html(activation: dict[str, Any], sources: list[dict[str, Any]]) ->
     memory_candidate_count = int(verify_counts.get("memory_candidates", 0) or 0)
 
     cards = [
-        ("Sources", verify_counts.get("sources", 0), "Registered and ingested", "teal"),
-        ("Chunks", verify_counts.get("chunks", 0), "Searchable evidence", "blue"),
-        ("Entities", verify_counts.get("entities", 0), "Graph nodes", "violet"),
-        ("Relations", verify_counts.get("relations", 0), "Graph edges", "amber"),
-        ("Memory tickets", memory_candidate_count, "Curator queue", "rose"),
+        (t("Sources"), verify_counts.get("sources", 0), t("Registered and ingested"), "teal"),
+        (t("Chunks"), verify_counts.get("chunks", 0), t("Searchable evidence"), "blue"),
+        (t("Entities"), verify_counts.get("entities", 0), t("Graph nodes"), "violet"),
+        (t("Relations"), verify_counts.get("relations", 0), t("Graph edges"), "amber"),
+        (t("Memory tickets"), memory_candidate_count, t("Curator queue"), "rose"),
     ]
     card_html = "\n".join(
         (
@@ -1492,7 +1616,7 @@ def build_gui_html(activation: dict[str, Any], sources: list[dict[str, Any]]) ->
               <div class="panel-header">
                 <div class="panel-title">
                   <h2>Sync Activity</h2>
-                  <p>__LAST_SYNC_COUNT__ path checks, __ACTIVE_SYNC_COUNT__ active</p>
+                  <p>__SYNC_SUMMARY__</p>
                 </div>
               </div>
               __SYNC_HTML__
@@ -1757,8 +1881,9 @@ def build_gui_html(activation: dict[str, Any], sources: list[dict[str, Any]]) ->
         "__STATUS__": html.escape(status),
         "__STATUS_BADGE__": "pass" if status == "pass" else "warn",
         "__SOURCE_COUNT__": html.escape(str(source_count)),
-        "__LAST_SYNC_COUNT__": html.escape(str(last_sync_count)),
-        "__ACTIVE_SYNC_COUNT__": html.escape(str(active_count)),
+        "__SYNC_SUMMARY__": html.escape(
+            t("{last} path checks, {active} active", last=last_sync_count, active=active_count)
+        ),
         "__CARD_HTML__": card_html,
         "__SOURCE_HTML__": source_html,
         "__SYNC_HTML__": sync_html,
@@ -1776,8 +1901,9 @@ def build_gui_html(activation: dict[str, Any], sources: list[dict[str, Any]]) ->
 def source_table_html(sources: list[dict[str, Any]]) -> str:
     if not sources:
         return (
-            "<div class=\"empty-state\">No registered source paths yet. "
-            "The project inbox is still active.</div>"
+            "<div class=\"empty-state\">"
+            + t("No registered source paths yet. The project inbox is still active.")
+            + "</div>"
         )
     rows: list[str] = []
     for source in sources:
@@ -1788,39 +1914,43 @@ def source_table_html(sources: list[dict[str, Any]]) -> str:
         rows.append(
             "<tr data-source-row data-scope=\"{scope}\">"
             "<td><span class=\"badge\">{kind}</span></td>"
-            "<td><span class=\"badge scope-{scope}\">{scope}</span></td>"
+            "<td><span class=\"badge scope-{scope}\">{scope_label}</span></td>"
             "<td class=\"strong\">{label}</td>"
             "<td><code>{path}</code></td>"
             "</tr>".format(
                 kind=html.escape(kind),
                 scope=html.escape(scope),
+                scope_label=html.escape(t(scope) if scope in _GUI_SCOPE_WORDS else scope),
                 label=html.escape(label),
                 path=html.escape(path),
             )
         )
     return (
-        "<div class=\"table-shell\"><table>"
-        "<thead><tr><th>Kind</th><th>Scope</th><th>Name</th><th>Path</th></tr></thead>"
-        f"<tbody>{''.join(rows)}</tbody></table></div>"
+        "<div class=\"table-shell\"><table><thead><tr>"
+        f"<th>{html.escape(t('Kind'))}</th><th>{html.escape(t('Scope'))}</th>"
+        f"<th>{html.escape(t('Name'))}</th><th>{html.escape(t('Path'))}</th>"
+        f"</tr></thead><tbody>{''.join(rows)}</tbody></table></div>"
     )
 
 
 def sync_activity_html(sync_results: list[dict[str, Any]]) -> str:
     if not sync_results:
-        return "<div class=\"empty-state\">No sync activity in this run.</div>"
+        return "<div class=\"empty-state\">" + t("No sync activity in this run.") + "</div>"
     rows = []
     for result in sync_results[:6]:
         path = str(result.get("path") or "")
         label = Path(path).name or path
-        chunks = str(result.get("chunks_written", 0))
-        entities = str(result.get("entities_written", 0))
-        relations = str(result.get("relations_written", 0))
-        skips = str(result.get("idempotent_skips", 0))
+        summary = t(
+            "{chunks} chunks, {entities} entities, {relations} relations, {skips} skips",
+            chunks=str(result.get("chunks_written", 0)),
+            entities=str(result.get("entities_written", 0)),
+            relations=str(result.get("relations_written", 0)),
+            skips=str(result.get("idempotent_skips", 0)),
+        )
         rows.append(
             "<div class=\"result-row\">"
             f"<strong>{html.escape(label)}</strong>"
-            f"<p>{html.escape(chunks)} chunks, {html.escape(entities)} entities, "
-            f"{html.escape(relations)} relations, {html.escape(skips)} skips</p>"
+            f"<p>{html.escape(summary)}</p>"
             f"<p><code>{html.escape(path)}</code></p>"
             "</div>"
         )
@@ -1829,7 +1959,7 @@ def sync_activity_html(sync_results: list[dict[str, Any]]) -> str:
 
 def source_chips_html(sources: list[dict[str, Any]]) -> str:
     if not sources:
-        return "<span class=\"badge\">inbox only</span>"
+        return "<span class=\"badge\">" + t("inbox only") + "</span>"
     chips = []
     for source in sources[:5]:
         scope = str(source.get("scope") or "internal")
@@ -1837,29 +1967,33 @@ def source_chips_html(sources: list[dict[str, Any]]) -> str:
         label = Path(path).name or path
         chips.append(f"<span class=\"badge scope-{html.escape(scope)}\">{html.escape(label)}</span>")
     if len(sources) > 5:
-        chips.append(f"<span class=\"badge\">+{len(sources) - 5} more</span>")
+        chips.append("<span class=\"badge\">" + t("+{count} more", count=len(sources) - 5) + "</span>")
     return "".join(chips)
 
 
 def memory_queue_html(candidate_count: int) -> str:
     if candidate_count <= 0:
         return (
-            "<div class=\"empty-state\">No Memory Curator candidates yet. "
-            "Query results can create source-backed tickets when useful.</div>"
+            "<div class=\"empty-state\">"
+            + t(
+                "No Memory Curator candidates yet. Query results can create source-backed tickets when useful."
+            )
+            + "</div>"
         )
     rows = []
+    pending = t("pending")
     for index in range(1, min(candidate_count, 4) + 1):
         rows.append(
             "<article class=\"queue-item\">"
             "<div class=\"queue-top\">"
-            f"<div><h3>Candidate ticket {index}</h3>"
-            "<p>Source-backed fact awaiting curator review.</p></div>"
-            "<span class=\"badge warn\" data-queue-status>pending</span>"
+            f"<div><h3>{html.escape(t('Candidate ticket {number}', number=index))}</h3>"
+            f"<p>{html.escape(t('Source-backed fact awaiting curator review.'))}</p></div>"
+            f"<span class=\"badge warn\" data-queue-status>{html.escape(pending)}</span>"
             "</div>"
             "<div class=\"queue-actions\">"
-            "<button class=\"btn\" data-queue-action=\"approved\">Approve</button>"
-            "<button class=\"btn\" data-queue-action=\"quarantined\">Quarantine</button>"
-            "<button class=\"btn\" data-queue-action=\"rejected\">Reject</button>"
+            f"<button class=\"btn\" data-queue-action=\"approved\">{html.escape(t('Approve'))}</button>"
+            f"<button class=\"btn\" data-queue-action=\"quarantined\">{html.escape(t('Quarantine'))}</button>"
+            f"<button class=\"btn\" data-queue-action=\"rejected\">{html.escape(t('Reject'))}</button>"
             "</div>"
             "</article>"
         )
@@ -1867,7 +2001,7 @@ def memory_queue_html(candidate_count: int) -> str:
 
 
 def graph_workspace_html(verify_counts: dict[str, Any], sources: list[dict[str, Any]], project_root: str) -> str:
-    source_label = Path(project_root).name or "Project"
+    source_label = Path(project_root).name or t("Project")
     source_total = verify_counts.get("sources", 0)
     chunks_total = verify_counts.get("chunks", 0)
     entities_total = verify_counts.get("entities", 0)
@@ -1875,16 +2009,36 @@ def graph_workspace_html(verify_counts: dict[str, Any], sources: list[dict[str, 
     memory_total = verify_counts.get("memory_candidates", 0)
     if sources:
         source_label = Path(str(sources[0].get("path") or source_label)).name or source_label
+    root_label = Path(project_root).name or t("root")
+    badges = (
+        f'<span class="badge">{html.escape(t("focus: {label}", label=source_label))}</span>'
+        f'<span class="badge scope-internal">{html.escape(t("local FTS"))}</span>'
+        f'<span class="badge scope-public">{html.escape(t("local vector"))}</span>'
+        f'<span class="badge scope-private">{html.escape(t("curator gated"))}</span>'
+    )
+    nodes = [
+        ("root", t("Project root"), t("Project"), root_label),
+        ("sources", t("Sources"), t("Sources"), t("{count} indexed", count=source_total)),
+        ("chunks", t("Chunks"), t("Chunks"), t("{count} evidence", count=chunks_total)),
+        ("entities", t("Entities"), t("Entities"), t("{count} nodes", count=entities_total)),
+        ("relations", t("Relations"), t("Relations"), t("{count} edges", count=relations_total)),
+        ("memory", t("Memory candidates"), t("Memory"), t("{count} tickets", count=memory_total)),
+    ]
+    node_html = "\n        ".join(
+        f'<button class="graph-node {kind}" data-node-label="{html.escape(label, quote=True)}">'
+        f"<strong>{html.escape(head)}</strong><span>{html.escape(detail)}</span></button>"
+        for kind, label, head, detail in nodes
+    )
     return f"""
       <div class="graph-toolbar">
         <div class="panel-title">
-          <h2>Knowledge Graph</h2>
-          <p>Obsidian-style project map</p>
+          <h2>{html.escape(t("Knowledge Graph"))}</h2>
+          <p>{html.escape(t("Obsidian-style project map"))}</p>
         </div>
-        <div class="segmented" aria-label="Graph mode">
-          <button class="is-active">Map</button>
-          <button>Edges</button>
-          <button>Evidence</button>
+        <div class="segmented" aria-label="{html.escape(t("Graph mode"), quote=True)}">
+          <button class="is-active">{html.escape(t("Map"))}</button>
+          <button>{html.escape(t("Edges"))}</button>
+          <button>{html.escape(t("Evidence"))}</button>
         </div>
       </div>
       <div class="graph-canvas">
@@ -1895,36 +2049,29 @@ def graph_workspace_html(verify_counts: dict[str, Any], sources: list[dict[str, 
           <line class="graph-edge" x1="400" y1="210" x2="690" y2="250"></line>
           <line class="graph-edge" x1="400" y1="210" x2="255" y2="330"></line>
         </svg>
-        <button class="graph-node root" data-node-label="Project root"><strong>Project</strong><span>{html.escape(Path(project_root).name or "root")}</span></button>
-        <button class="graph-node sources" data-node-label="Sources"><strong>Sources</strong><span>{html.escape(str(source_total))} indexed</span></button>
-        <button class="graph-node chunks" data-node-label="Chunks"><strong>Chunks</strong><span>{html.escape(str(chunks_total))} evidence</span></button>
-        <button class="graph-node entities" data-node-label="Entities"><strong>Entities</strong><span>{html.escape(str(entities_total))} nodes</span></button>
-        <button class="graph-node relations" data-node-label="Relations"><strong>Relations</strong><span>{html.escape(str(relations_total))} edges</span></button>
-        <button class="graph-node memory" data-node-label="Memory candidates"><strong>Memory</strong><span>{html.escape(str(memory_total))} tickets</span></button>
+        {node_html}
       </div>
       <div class="graph-footer">
-        <span class="badge">focus: {html.escape(source_label)}</span>
-        <span class="badge scope-internal">local FTS</span>
-        <span class="badge scope-public">local vector</span>
-        <span class="badge scope-private">curator gated</span>
+        {badges}
       </div>
     """
 
 
 def command_list_html() -> str:
     commands = [
-        ("/hep-build ontology", "Open or refresh the ontology dashboard"),
-        ("/hep-build ontology add ./company-docs --kind company --scope private", "Register a private source folder"),
-        ("bin/hephaestus ontology --no-open .", "Terminal refresh without opening a browser"),
-        ("bin/ontology query \"Project Helios Memory Curator\" --scope private", "Run a local GraphRAG query"),
-        ("bin/ontology memory candidates", "List curator candidate tickets"),
+        ("/hep-build ontology", t("Open or refresh the ontology dashboard")),
+        ("/hep-build ontology add ./company-docs --kind company --scope private", t("Register a private source folder")),
+        ("bin/hephaestus ontology --no-open .", t("Terminal refresh without opening a browser")),
+        ('bin/ontology query "Project Helios Memory Curator" --scope private', t("Run a local GraphRAG query")),
+        ("bin/ontology memory candidates", t("List curator candidate tickets")),
     ]
+    copy_label = html.escape(t("Copy"))
     rows = []
     for command, label in commands:
         rows.append(
             "<div class=\"command-row\">"
             f"<div><code>{html.escape(command)}</code><div class=\"muted\">{html.escape(label)}</div></div>"
-            f"<button class=\"btn\" data-copy=\"{html.escape(command, quote=True)}\">Copy</button>"
+            f"<button class=\"btn\" data-copy=\"{html.escape(command, quote=True)}\">{copy_label}</button>"
             "</div>"
         )
     return "".join(rows)

@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 from typing import Any, Mapping
 
+from .i18n import add_language_argument, prepare_argv, t
 from .runtime import (
     RuntimeBundleValidationError,
     compile_runtime_bundle,
@@ -393,58 +394,58 @@ def _add_ignored_research_flags(parser: argparse.ArgumentParser) -> None:
 
 
 def _configure_stormbreaker_run_parser(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("query", nargs="?", help="Natural-language pipeline request")
-    parser.add_argument("--decision-file", default=None, help="Run an existing route decision JSON instead of routing a query")
+    parser.add_argument("query", nargs="?", help=t("Natural-language pipeline request"))
+    parser.add_argument("--decision-file", default=None, help=t("Run an existing route decision JSON instead of routing a query"))
     parser.add_argument("--project", default=".")
     parser.add_argument(
         "--ensure-project",
         action="store_true",
-        help="Explicitly install/refresh private .agentlas project state before this run.",
+        help=t("Explicitly install/refresh private .agentlas project state before this run."),
     )
     parser.add_argument("--runtime", default="terminal")
     parser.add_argument("--no-hub", action="store_true")
-    parser.add_argument("--approve-hub", action="store_true", help="Legacy no-op; Hub lookup already uses redacted keywords only")
-    parser.add_argument("--hub-only", action="store_true", help="Skip local cards and search the public Agentlas Hub only")
+    parser.add_argument("--approve-hub", action="store_true", help=t("Legacy no-op; Hub lookup already uses redacted keywords only"))
+    parser.add_argument("--hub-only", action="store_true", help=t("Skip local cards and search the public Agentlas Hub only"))
     parser.add_argument("--scope", choices=["network", "cloud"], default="network")
     parser.add_argument("--caller", default=None)
     parser.add_argument(
         "--brief",
         default=None,
-        help="Path to a Work Brief JSON or a project dir containing .agentlas/work-brief.json. The compact brief is attached to every execution packet.",
+        help=t("Path to a Work Brief JSON or a project dir containing .agentlas/work-brief.json. The compact brief is attached to every execution packet."),
     )
     parser.add_argument(
         "--session-inventory",
         default=None,
-        help="JSON array of active host sessions; packets in the same parallel group can run concurrently.",
+        help=t("JSON array of active host sessions; packets in the same parallel group can run concurrently."),
     )
     parser.add_argument(
         "--executor-command",
         default=None,
-        help="Shell command launched once per packet. Packet data is exposed through STORMBREAKER_* env vars.",
+        help=t("Shell command launched once per packet. Packet data is exposed through STORMBREAKER_* env vars."),
     )
     parser.add_argument(
         "--verifier-command",
         default=None,
         help=(
-            "Separate verifier launched only after executor exit. It receives a runner-issued nonce "
-            "and must write a v2 verification receipt with locally hash-validated artifact evidence."
+            t("Separate verifier launched only after executor exit. It receives a runner-issued nonce "
+            "and must write a v2 verification receipt with locally hash-validated artifact evidence.")
         ),
     )
     parser.add_argument(
         "--execute-card-commands",
         action="store_true",
-        help="Execute card canonical_command values as shell commands when they are not slash commands.",
+        help=t("Execute card canonical_command values as shell commands when they are not slash commands."),
     )
-    parser.add_argument("--background", action="store_true", help="Detach the runner and write logs/results under .agentlas/stormbreaker/background/")
+    parser.add_argument("--background", action="store_true", help=t("Detach the runner and write logs/results under .agentlas/stormbreaker/background/"))
     parser.add_argument("--output-file", default=None, help=argparse.SUPPRESS)
     parser.add_argument("--max-workers", type=int, default=None)
     parser.add_argument(
         "--max-replans",
         type=int,
         default=2,
-        help="Maximum bounded repair/replan passes after the initial pipeline execution.",
+        help=t("Maximum bounded repair/replan passes after the initial pipeline execution."),
     )
-    parser.add_argument("--timeout", type=int, default=900, help="Per-packet executor timeout in seconds")
+    parser.add_argument("--timeout", type=int, default=900, help=t("Per-packet executor timeout in seconds"))
     _add_ignored_research_flags(parser)
 
 
@@ -839,68 +840,70 @@ def _normalize_upload_alias(argv: list[str]) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = prepare_argv(argv)
     configure_utf8_stdio()
-    parser = argparse.ArgumentParser(prog="agentlas-cloud", description="Agentlas local package and revision tools")
+    parser = argparse.ArgumentParser(prog="agentlas-cloud", description=t("Agentlas local package and revision tools"))
+    add_language_argument(parser)
     sub = parser.add_subparsers(dest="command", required=True)
 
-    revision = sub.add_parser("revision", help="Inspect or stage owner-reviewed agent file revisions")
+    revision = sub.add_parser("revision", help=t("Inspect or stage owner-reviewed agent file revisions"))
     revision.add_argument("action", choices=("snapshot", "candidates", "prepare"))
     revision.add_argument("folder")
-    revision.add_argument("--source-db", help="Existing private memory candidate database")
-    revision.add_argument("--agent-id", help="Exact agent memory owner ID")
-    revision.add_argument("--request", help="Host-authored JSON with lineage, base, file changes and source candidates")
-    revision.add_argument("--staging-parent", help="Private staging directory outside the agent")
+    revision.add_argument("--source-db", help=t("Existing private memory candidate database"))
+    revision.add_argument("--agent-id", help=t("Exact agent memory owner ID"))
+    revision.add_argument("--request", help=t("Host-authored JSON with lineage, base, file changes and source candidates"))
+    revision.add_argument("--staging-parent", help=t("Private staging directory outside the agent"))
 
-    wizard = sub.add_parser("wizard", help="Generate or repair agentlas.json")
+    wizard = sub.add_parser("wizard", help=t("Generate or repair agentlas.json"))
     wizard.add_argument("folder")
     wizard.add_argument("--name")
     wizard.add_argument("--no-write", action="store_true")
 
-    security = sub.add_parser("security", help="Security commands")
+    security = sub.add_parser("security", help=t("Security commands"))
     security_sub = security.add_subparsers(dest="security_command", required=True)
-    scan = security_sub.add_parser("scan", help="Scan an agent folder (static rules + optional BYOK LLM judgment merge)")
+    scan = security_sub.add_parser("scan", help=t("Scan an agent folder (static rules + optional BYOK LLM judgment merge)"))
     scan.add_argument("folder")
     scan.add_argument("--strict", action="store_true")
-    scan.add_argument("--llm-judgment", help="Path to a security-llm-judgment.json file (default: <folder>/.agentlas/security-llm-judgment.json)")
-    scan.add_argument("--acknowledge-warn", action="store_true", help="With --strict, treat an explicitly approved WARN verdict as pass")
+    scan.add_argument("--llm-judgment", help=t("Path to a security-llm-judgment.json file (default: <folder>/.agentlas/security-llm-judgment.json)"))
+    scan.add_argument("--acknowledge-warn", action="store_true", help=t("With --strict, treat an explicitly approved WARN verdict as pass"))
 
-    bundle = sub.add_parser("bundle", help="Compile runtime bundle")
+    bundle = sub.add_parser("bundle", help=t("Compile runtime bundle"))
     bundle.add_argument("folder")
 
     session = sub.add_parser(
         "session",
-        help="Build from the current interactive session; use explicit exports only in terminal/headless mode",
+        help=t("Build from the current interactive session; use explicit exports only in terminal/headless mode"),
     )
     session.add_argument(
         "session_action",
         nargs="?",
         choices=["inspect", "normalize", "validate", "preview", "merge", "ir", "compile", "promote"],
         default="preview",
-        help="inspect, normalize, validate, preview (default), merge, ir, compile, or promote",
+        help=t("inspect, normalize, validate, preview (default), merge, ir, compile, or promote"),
     )
     session.add_argument("session_positional_inputs", nargs="*", help=argparse.SUPPRESS)
-    session.add_argument("--input", dest="session_inputs", action="append", default=[], help="Optional explicit JSON/JSONL export for terminal/headless mode; repeatable")
-    session.add_argument("--host", default=None, help="Host adapter label, e.g. claude, cursor, opencode, codex")
-    session.add_argument("--project", default=None, help="Explicit local project/package root for candidate artifacts")
-    session.add_argument("--output", default=None, help="Write the machine-readable session result to this exact file")
-    session.add_argument("--report", default=None, help="Use an edited Work Brief report and verify its source digest set")
-    session.add_argument("--title", default="", help="Optional one-line Work Brief title")
-    session.add_argument("--slug", default=None, help="Candidate package/skill slug")
-    session.add_argument("--name", default=None, help="Candidate package display name")
+    session.add_argument("--input", dest="session_inputs", action="append", default=[], help=t("Optional explicit JSON/JSONL export for terminal/headless mode; repeatable"))
+    session.add_argument("--host", default=None, help=t("Host adapter label, e.g. claude, cursor, opencode, codex"))
+    session.add_argument("--project", default=None, help=t("Explicit local project/package root for candidate artifacts"))
+    session.add_argument("--output", default=None, help=t("Write the machine-readable session result to this exact file"))
+    session.add_argument("--report", default=None, help=t("Use an edited Work Brief report and verify its source digest set"))
+    session.add_argument("--title", default="", help=t("Optional one-line Work Brief title"))
+    session.add_argument("--slug", default=None, help=t("Candidate package/skill slug"))
+    session.add_argument("--name", default=None, help=t("Candidate package display name"))
     session.add_argument("--mode", choices=["single", "team"], default="single")
-    session.add_argument("--approve", action="store_true", help="Approve the current Work Brief for draft compilation")
-    session.add_argument("--allow-conflicts", action="store_true", help="Continue only after explicitly acknowledging merge conflicts")
-    session.add_argument("--package-target", default=None, help="Exact empty folder for an atomic verified package build")
-    session.add_argument("--global-agent", action="store_true", help="Materialize below the global Agentlas agent home; interactive hosts choose this without exposing a path. The package is registered by the build itself; `cards migrate --tier local` does the same for a folder built elsewhere")
-    session.add_argument("--candidate-skill", action="store_true", help="Write the derived skill as a candidate (never first-class)")
+    session.add_argument("--approve", action="store_true", help=t("Approve the current Work Brief for draft compilation"))
+    session.add_argument("--allow-conflicts", action="store_true", help=t("Continue only after explicitly acknowledging merge conflicts"))
+    session.add_argument("--package-target", default=None, help=t("Exact empty folder for an atomic verified package build"))
+    session.add_argument("--global-agent", action="store_true", help=t("Materialize below the global Agentlas agent home; interactive hosts choose this without exposing a path. The package is registered by the build itself; `cards migrate --tier local` does the same for a folder built elsewhere"))
+    session.add_argument("--candidate-skill", action="store_true", help=t("Write the derived skill as a candidate (never first-class)"))
     session.add_argument("--experience-candidate", action="store_true", help=argparse.SUPPRESS)
-    session.add_argument("--trials", default=None, help="JSONL trial ledger for promote")
-    session.add_argument("--skill", default=None, help="Candidate skill slug for promote")
+    session.add_argument("--trials", default=None, help=t("JSONL trial ledger for promote"))
+    session.add_argument("--skill", default=None, help=t("Candidate skill slug for promote"))
     session.add_argument("--owner-approved", action="store_true", help=argparse.SUPPRESS)
 
     command_registry_cmd = sub.add_parser(
         "command",
-        help="Inspect the public command registry",
+        help=t("Inspect the public command registry"),
     )
     command_registry_sub = command_registry_cmd.add_subparsers(
         dest="command_registry_action",
@@ -909,20 +912,20 @@ def main(argv: list[str] | None = None) -> int:
     command_registry_sub.add_parser(
         "registry",
         aliases=["list"],
-        help="Show the internal command registry summary",
+        help=t("Show the internal command registry summary"),
     )
     command_resolve = command_registry_sub.add_parser(
         "resolve",
-        help="Resolve a host spelling to commandId and route",
+        help=t("Resolve a host spelling to commandId and route"),
     )
-    command_resolve.add_argument("name", nargs="+", help="A command spelling, such as agentlas-build or 'agentlas build session'")
-    command_resolve.add_argument("--route", default=None, help="Optional explicit route, such as session")
+    command_resolve.add_argument("name", nargs="+", help=t("A command spelling, such as agentlas-build or 'agentlas build session'"))
+    command_resolve.add_argument("--route", default=None, help=t("Optional explicit route, such as session"))
     command_registry_sub.add_parser(
         "check",
-        help="Validate the registry and its command bodies",
+        help=t("Validate the registry and its command bodies"),
     )
 
-    package_cmd = sub.add_parser("package", help="Package and statically review an agent folder for Cloud/Hub upload")
+    package_cmd = sub.add_parser("package", help=t("Package and statically review an agent folder for Cloud/Hub upload"))
     package_cmd.add_argument("folder")
     package_cmd.add_argument("--slug")
     package_cmd.add_argument(
@@ -932,14 +935,14 @@ def main(argv: list[str] | None = None) -> int:
         required=True,
         action=_UploadVisibilityAction,
     )
-    package_cmd.add_argument("--no-write", action="store_true", help="Do not refresh agentlas.json before review")
+    package_cmd.add_argument("--no-write", action="store_true", help=t("Do not refresh agentlas.json before review"))
     package_cmd.add_argument(
         "--secret-review",
         metavar="FILE",
-        help="Host-model secret review (agentlas.upload-secret-review/1)",
+        help=t("Host-model secret review (agentlas.upload-secret-review/1)"),
     )
 
-    publish_cmd = sub.add_parser("publish", help="Register a reviewed package with Agentlas Cloud or Hub")
+    publish_cmd = sub.add_parser("publish", help=t("Register a reviewed package with Agentlas Cloud or Hub"))
     publish_cmd.add_argument("folder")
     publish_cmd.add_argument("--slug")
     publish_cmd.add_argument(
@@ -950,18 +953,18 @@ def main(argv: list[str] | None = None) -> int:
         action=_UploadVisibilityAction,
     )
     publish_cmd.add_argument("--base-url", default=None)
-    publish_cmd.add_argument("--dry-run", action="store_true", help="Package and review without registering")
-    publish_cmd.add_argument("--no-open", action="store_true", help="Do not open a browser for sign-in")
-    publish_cmd.add_argument("--expected-package-hash", help="Refuse unless this exact dry-run artifact is packaged")
+    publish_cmd.add_argument("--dry-run", action="store_true", help=t("Package and review without registering"))
+    publish_cmd.add_argument("--no-open", action="store_true", help=t("Do not open a browser for sign-in"))
+    publish_cmd.add_argument("--expected-package-hash", help=t("Refuse unless this exact dry-run artifact is packaged"))
     publish_cmd.add_argument(
         "--expected-upload-receipt",
-        help="Refuse unless package hash, visibility, slug, and destination match the dry-run receipt",
+        help=t("Refuse unless package hash, visibility, slug, and destination match the dry-run receipt"),
     )
-    publish_cmd.add_argument("--overwrite-cloud-id", help="Authorize overwrite of this exact server-reported Cloud asset")
+    publish_cmd.add_argument("--overwrite-cloud-id", help=t("Authorize overwrite of this exact server-reported Cloud asset"))
     publish_cmd.add_argument(
         "--secret-review",
         metavar="FILE",
-        help="Host-model secret review (agentlas.upload-secret-review/1). Pass the same file to the dry-run and the publish.",
+        help=t("Host-model secret review (agentlas.upload-secret-review/1). Pass the same file to the dry-run and the publish."),
     )
     # Retired pricing flags remain parseable only to produce a clear refusal in
     # publish_agent. They cannot set prices for the free public Hub.
@@ -984,53 +987,53 @@ def main(argv: list[str] | None = None) -> int:
         help=argparse.SUPPRESS,
     )
 
-    read = sub.add_parser("read-agent-file", help="Lazy file read with manifest gates")
+    read = sub.add_parser("read-agent-file", help=t("Lazy file read with manifest gates"))
     read.add_argument("folder")
     read.add_argument("path")
 
-    sub.add_parser("doctor", help="Diagnose and self-heal local Hephaestus runtime issues")
+    sub.add_parser("doctor", help=t("Diagnose and self-heal local Hephaestus runtime issues"))
     update = sub.add_parser(
         "hep-update",
         aliases=["update"],
-        help="Update the verified runtime and every installed host adapter",
+        help=t("Update the verified runtime and every installed host adapter"),
     )
-    update.add_argument("--check", action="store_true", help="Only report whether a newer release is available")
+    update.add_argument("--check", action="store_true", help=t("Only report whether a newer release is available"))
 
-    host = sub.add_parser("host", help="Inspect or start a standalone Claude or Codex session, or register Antigravity or Grok")
+    host = sub.add_parser("host", help=t("Inspect or start a standalone Claude or Codex session, or register Antigravity or Grok"))
     host.add_argument("host_action", choices=("status", "session", "install", "remove"))
     host.add_argument("host_name", choices=("claude", "codex", "antigravity", "grok"))
-    host.add_argument("host_arguments", nargs=argparse.REMAINDER, help="Arguments passed to a new native session after --")
+    host.add_argument("host_arguments", nargs=argparse.REMAINDER, help=t("Arguments passed to a new native session after --"))
 
-    recall_cmd = sub.add_parser("memory-recall", help="Build the memory search index, or search and list this machine's Agentlas memory")
+    recall_cmd = sub.add_parser("memory-recall", help=t("Build the memory search index, or search and list this machine's Agentlas memory"))
     recall_cmd.add_argument("recall_action", choices=("index", "search", "timeline"))
-    recall_cmd.add_argument("recall_text", nargs="?", help="search: query; timeline: since (ISO time)")
+    recall_cmd.add_argument("recall_text", nargs="?", help=t("search: query; timeline: since (ISO time)"))
     recall_cmd.add_argument("--until")
     recall_cmd.add_argument("--all-projects", action="store_true")
     recall_cmd.add_argument("--limit", type=int)
 
-    features = sub.add_parser("features", help="Inspect or change optional engine features")
+    features = sub.add_parser("features", help=t("Inspect or change optional engine features"))
     features.add_argument("feature_action", choices=("status", "on", "off"))
-    features.add_argument("feature_name", nargs="?", help="Feature name; status without a name shows all")
+    features.add_argument("feature_name", nargs="?", help=t("Feature name; status without a name shows all"))
 
     from .global_router import ROUTER_TARGET_IDS
 
-    global_router = sub.add_parser("global", help="Install or remove Hephaestus global router prompt blocks")
+    global_router = sub.add_parser("global", help=t("Install or remove Hephaestus global router prompt blocks"))
     global_sub = global_router.add_subparsers(dest="global_command", required=True)
     for global_name in ("install", "remove", "status"):
         global_cmd = global_sub.add_parser(global_name)
-        global_cmd.add_argument("--home", default=None, help="Home directory to modify (default: current user's home)")
+        global_cmd.add_argument("--home", default=None, help=t("Home directory to modify (default: current user's home)"))
         global_cmd.add_argument(
             "--target",
             action="append",
             choices=list(ROUTER_TARGET_IDS),
             default=[],
-            help=f"Target host prompt file. Repeatable; defaults to {', '.join(ROUTER_TARGET_IDS)}.",
+            help=t("Target host prompt file. Repeatable; defaults to {targets}.", targets=", ".join(ROUTER_TARGET_IDS)),
         )
         if global_name in {"install", "remove"}:
-            global_cmd.add_argument("--no-backup", action="store_true", help="Do not write a timestamped backup before editing")
-            global_cmd.add_argument("--dry-run", action="store_true", help="Report what would change without writing files")
+            global_cmd.add_argument("--no-backup", action="store_true", help=t("Do not write a timestamped backup before editing"))
+            global_cmd.add_argument("--dry-run", action="store_true", help=t("Report what would change without writing files"))
 
-    auth = sub.add_parser("auth", help="Agentlas account sign-in for local runtimes")
+    auth = sub.add_parser("auth", help=t("Agentlas account sign-in for local runtimes"))
     auth_sub = auth.add_subparsers(dest="auth_command", required=True)
     for auth_name in ("status", "login", "ensure", "logout"):
         auth_cmd = auth_sub.add_parser(auth_name)
@@ -1041,66 +1044,66 @@ def main(argv: list[str] | None = None) -> int:
             auth_cmd.add_argument(
                 "--no-refresh",
                 action="store_true",
-                help="Only read the saved sign-in file; do not renew an aged-out access token",
+                help=t("Only read the saved sign-in file; do not renew an aged-out access token"),
             )
         if auth_name in {"login", "ensure"}:
-            auth_cmd.add_argument("--no-open", action="store_true", help="Print the authorization URL instead of opening a browser")
+            auth_cmd.add_argument("--no-open", action="store_true", help=t("Print the authorization URL instead of opening a browser"))
             # 실측 2026-08-24: 사용자가 180초를 넘겨 로그인을 마치면 콜백 서버가
             # 이미 닫혀 브라우저에 localhost 연결 거부만 남는다(두 번 재현).
             # 사람이 계정 고르고 2단계 인증까지 하는 시간으로 180초는 짧다.
             auth_cmd.add_argument("--timeout", type=int, default=600)
 
-    plugins = sub.add_parser("plugins", help="Plugin discovery (local installs + Agentlas Hub)")
+    plugins = sub.add_parser("plugins", help=t("Plugin discovery (local installs + Agentlas Hub)"))
     plugins_sub = plugins.add_subparsers(dest="plugins_command", required=True)
-    plugins_list = plugins_sub.add_parser("list", help="Scan locally installed plugins")
+    plugins_list = plugins_sub.add_parser("list", help=t("Scan locally installed plugins"))
     plugins_list.add_argument("--project", default=".")
-    plugins_resolve = plugins_sub.add_parser("resolve", help="Resolve a capability need from local + hub plugins")
+    plugins_resolve = plugins_sub.add_parser("resolve", help=t("Resolve a capability need from local + hub plugins"))
     plugins_resolve.add_argument("query")
     plugins_resolve.add_argument("--project", default=".")
-    plugins_resolve.add_argument("--no-hub", action="store_true", help="Skip the Agentlas Hub query (local scan only)")
+    plugins_resolve.add_argument("--no-hub", action="store_true", help=t("Skip the Agentlas Hub query (local scan only)"))
     plugins_tool_search = plugins_sub.add_parser(
         "tool-search",
-        help="Find the TOOL for a concrete action (servers first, then their tools; no input schemas)",
+        help=t("Find the TOOL for a concrete action (servers first, then their tools; no input schemas)"),
     )
-    plugins_tool_search.add_argument("need", help="One sentence describing the action to perform")
+    plugins_tool_search.add_argument("need", help=t("One sentence describing the action to perform"))
     plugins_tool_search.add_argument("--project", default=".")
     plugins_tool_search.add_argument("--limit", type=int, default=4)
     plugins_tool_search.add_argument(
         "--forbid-destructive",
         action="store_true",
-        help="Exclude tools that delete or overwrite",
+        help=t("Exclude tools that delete or overwrite"),
     )
 
-    project_cmd = sub.add_parser("project", help="Canonical local project bootstrap shared by every Agentlas host")
+    project_cmd = sub.add_parser("project", help=t("Canonical local project bootstrap shared by every Agentlas host"))
     project_sub = project_cmd.add_subparsers(dest="project_command", required=True)
-    project_ensure = project_sub.add_parser("ensure", help="Create or repair missing local Agentlas project state")
+    project_ensure = project_sub.add_parser("ensure", help=t("Create or repair missing local Agentlas project state"))
     project_ensure.add_argument("--project", default=".")
     project_ensure.add_argument("--reason", default="explicit-project-ensure")
     project_ensure.add_argument("--refresh-code-map", action="store_true")
-    project_status = project_sub.add_parser("status", help="Inspect bootstrap and privacy state without writing")
+    project_status = project_sub.add_parser("status", help=t("Inspect bootstrap and privacy state without writing"))
     project_status.add_argument("--project", default=".")
     project_ingest = project_sub.add_parser(
         "ingest",
-        help="Snapshot and ingest every eligible project document into the project ontology",
+        help=t("Snapshot and ingest every eligible project document into the project ontology"),
     )
     project_ingest.add_argument("--project", default=".")
     project_ingest.add_argument("--reason", default="explicit-project-ingest")
-    project_ingest.add_argument("--status", action="store_true", help="Show the last ingest state without writing")
+    project_ingest.add_argument("--status", action="store_true", help=t("Show the last ingest state without writing"))
 
-    context_cmd = sub.add_parser("context", help="Dependency-aware project context map and impact gates")
+    context_cmd = sub.add_parser("context", help=t("Dependency-aware project context map and impact gates"))
     context_sub = context_cmd.add_subparsers(dest="context_command", required=True)
-    context_refresh = context_sub.add_parser("refresh", help="Refresh the canonical code/context map")
+    context_refresh = context_sub.add_parser("refresh", help=t("Refresh the canonical code/context map"))
     context_refresh.add_argument("--project", default=".")
     context_refresh.add_argument("--force", action="store_true")
-    context_locate = context_sub.add_parser("locate", help="Locate exact symbols and their backlinks")
+    context_locate = context_sub.add_parser("locate", help=t("Locate exact symbols and their backlinks"))
     context_locate.add_argument("query")
     context_locate.add_argument("--project", default=".")
     context_locate.add_argument("--no-refresh", action="store_true", help=argparse.SUPPRESS)
-    context_refs = context_sub.add_parser("refs", help="List definitions and reverse references for one symbol")
+    context_refs = context_sub.add_parser("refs", help=t("List definitions and reverse references for one symbol"))
     context_refs.add_argument("symbol")
     context_refs.add_argument("--project", default=".")
     context_refs.add_argument("--no-refresh", action="store_true", help=argparse.SUPPRESS)
-    context_slice = context_sub.add_parser("slice", help="Build a bounded dependency-selected task context")
+    context_slice = context_sub.add_parser("slice", help=t("Build a bounded dependency-selected task context"))
     context_slice.add_argument("--project", default=".")
     context_slice.add_argument("--task", default="")
     context_slice.add_argument("--task-stdin", action="store_true")
@@ -1109,11 +1112,11 @@ def main(argv: list[str] | None = None) -> int:
     context_slice.add_argument("--render", action="store_true")
     context_slice.add_argument("--allow-stale", action="store_true", help=argparse.SUPPRESS)
     context_slice.add_argument("--freshness-budget", type=float, default=None, help=argparse.SUPPRESS)
-    context_impact = context_sub.add_parser("impact", help="Find files affected by changed files or symbols")
+    context_impact = context_sub.add_parser("impact", help=t("Find files affected by changed files or symbols"))
     context_impact.add_argument("--project", default=".")
     context_impact.add_argument("--changed", action="append", required=True)
     context_impact.add_argument("--no-refresh", action="store_true", help=argparse.SUPPRESS)
-    context_verify = context_sub.add_parser("verify", help="Gate completion on reviewed change impact")
+    context_verify = context_sub.add_parser("verify", help=t("Gate completion on reviewed change impact"))
     context_verify.add_argument("--project", default=".")
     context_verify.add_argument("--changed", action="append", required=True)
     context_verify.add_argument("--reviewed", action="append", default=[])
@@ -1123,12 +1126,12 @@ def main(argv: list[str] | None = None) -> int:
 
     feature_map_cmd = sub.add_parser(
         "feature-map",
-        help="Feature-intent map: which feature owns an identifier, and its sibling surfaces",
+        help=t("Feature-intent map: which feature owns an identifier, and its sibling surfaces"),
     )
     feature_map_sub = feature_map_cmd.add_subparsers(dest="feature_map_command", required=True)
     feature_map_lookup = feature_map_sub.add_parser(
         "lookup",
-        help="Look up an identifier/featureId/alias in the project's feature map",
+        help=t("Look up an identifier/featureId/alias in the project's feature map"),
     )
     feature_map_lookup.add_argument("identifier")
     feature_map_lookup.add_argument("--project", default=".")
@@ -1136,255 +1139,255 @@ def main(argv: list[str] | None = None) -> int:
         "--map",
         dest="feature_map_path",
         default=None,
-        help="Explicit map path (default: <project>/.agentlas/feature-map.json, then <project>/contracts/feature-map.json)",
+        help=t("Explicit map path (default: <project>/.agentlas/feature-map.json, then <project>/contracts/feature-map.json)"),
     )
 
-    network = sub.add_parser("network", help="Hephaestus Network 2.0 (~/.agentlas/networking)")
+    network = sub.add_parser("network", help=t("Hephaestus Network 2.0 (~/.agentlas/networking)"))
     network_sub = network.add_subparsers(dest="network_command", required=True)
-    network_sub.add_parser("init", help="Create or migrate the global networking structure (idempotent)")
-    network_sub.add_parser("status", help="Card counts, benchmark state, auto-routing gate")
-    network_add = network_sub.add_parser("add-source", help="Register a folder to index (never the home folder)")
+    network_sub.add_parser("init", help=t("Create or migrate the global networking structure (idempotent)"))
+    network_sub.add_parser("status", help=t("Card counts, benchmark state, auto-routing gate"))
+    network_add = network_sub.add_parser("add-source", help=t("Register a folder to index (never the home folder)"))
     network_add.add_argument("path")
-    network_remove = network_sub.add_parser("remove-source", help="Unregister an indexed folder")
+    network_remove = network_sub.add_parser("remove-source", help=t("Unregister an indexed folder"))
     network_remove.add_argument("path")
-    network_sub.add_parser("reindex", help="Re-import cards from registered sources and rebuild registry.sqlite")
+    network_sub.add_parser("reindex", help=t("Re-import cards from registered sources and rebuild registry.sqlite"))
     # Maintainer checkouts carry the benchmark runner; release archives do not.
     if (Path(__file__).resolve().parent / "networking" / "bench.py").is_file():
-        network_bench = network_sub.add_parser("bench", help="Run the routing benchmark suites")
-        network_bench.add_argument("--suite", action="append", required=True, help="Path to a user-provided .jsonl suite (repeatable)")
-    network_grant = network_sub.add_parser("grant", help="Record a legacy capability grant")
+        network_bench = network_sub.add_parser("bench", help=t("Run the routing benchmark suites"))
+        network_bench.add_argument("--suite", action="append", required=True, help=t("Path to a user-provided .jsonl suite (repeatable)"))
+    network_grant = network_sub.add_parser("grant", help=t("Record a legacy capability grant"))
     network_grant.add_argument("capability")
     network_grant.add_argument("--target", required=True)
     network_grant.add_argument("--scope", default="per_call")
     network_grant.add_argument("--ttl", type=int, default=None)
-    network_feedback = network_sub.add_parser("feedback", help="Record a routing correction (boost/suppress, never card promotion)")
+    network_feedback = network_sub.add_parser("feedback", help=t("Record a routing correction (boost/suppress, never card promotion)"))
     network_feedback.add_argument("query")
     network_feedback.add_argument("--chosen", default=None)
     network_feedback.add_argument("--correct", default=None)
 
-    cards = sub.add_parser("cards", help="Routing card tools")
+    cards = sub.add_parser("cards", help=t("Routing card tools"))
     cards_sub = cards.add_subparsers(dest="cards_command", required=True)
-    cards_lint = cards_sub.add_parser("lint", help="Validate routing cards and report quality gates")
-    cards_lint.add_argument("path", nargs="?", default=None, help="Folder to scan for routing-card.json (default: global cards)")
-    cards_migrate = cards_sub.add_parser("migrate", help="Generate draft routing cards from existing packages")
+    cards_lint = cards_sub.add_parser("lint", help=t("Validate routing cards and report quality gates"))
+    cards_lint.add_argument("path", nargs="?", default=None, help=t("Folder to scan for routing-card.json (default: global cards)"))
+    cards_migrate = cards_sub.add_parser("migrate", help=t("Generate draft routing cards from existing packages"))
     cards_migrate.add_argument("root")
     cards_migrate.add_argument("--tier", required=True, choices=["restricted", "private", "plugin", "local"])
     cards_migrate.add_argument("--overwrite", action="store_true")
-    cards_migrate.add_argument("--no-global", action="store_true", help="Write package-local cards only")
+    cards_migrate.add_argument("--no-global", action="store_true", help=t("Write package-local cards only"))
 
-    contract = sub.add_parser("contract", help="Package contract: scaffold templates and verify completeness (machine-readable)")
+    contract = sub.add_parser("contract", help=t("Package contract: scaffold templates and verify completeness (machine-readable)"))
     contract_sub = contract.add_subparsers(dest="contract_command", required=True)
-    contract_context = contract_sub.add_parser("context-assess", help="Validate a caller context claim without observing sources, interviewing, or granting authority")
-    contract_context.add_argument("--input", required=True, help="Bounded assessment JSON file, or - for stdin")
-    contract_scaffold = contract_sub.add_parser("scaffold", help="Copy contract templates into a workspace (never overwrites)")
+    contract_context = contract_sub.add_parser("context-assess", help=t("Validate a caller context claim without observing sources, interviewing, or granting authority"))
+    contract_context.add_argument("--input", required=True, help=t("Bounded assessment JSON file, or - for stdin"))
+    contract_scaffold = contract_sub.add_parser("scaffold", help=t("Copy contract templates into a workspace (never overwrites)"))
     contract_scaffold.add_argument("folder")
     contract_scaffold.add_argument("--mode", choices=["single", "team", "package"], default="single")
-    contract_scaffold.add_argument("--id", default="", help="Package id/slug (default: folder name)")
-    contract_scaffold.add_argument("--name", default="", help="Display name (default: package id)")
-    contract_scaffold.add_argument("--command-slug", dest="command_slug", default="", help="Canonical slash command slug (default: package id)")
+    contract_scaffold.add_argument("--id", default="", help=t("Package id/slug (default: folder name)"))
+    contract_scaffold.add_argument("--name", default="", help=t("Display name (default: package id)"))
+    contract_scaffold.add_argument("--command-slug", dest="command_slug", default="", help=t("Canonical slash command slug (default: package id)"))
     # Require a Work Brief; a context claim is not an interview witness.
     contract_scaffold.add_argument(
         "--work-brief",
         dest="work_brief",
         default=None,
-        help="Path to a work-brief JSON from supplied context or an interview (goal + acceptance_criteria). Required unless --minimal-private-reason is given.",
+        help=t("Path to a work-brief JSON from supplied context or an interview (goal + acceptance_criteria). Required unless --minimal-private-reason is given."),
     )
     contract_scaffold.add_argument(
         "--minimal-private-reason",
         dest="minimal_private_reason",
         default="",
-        help="The user's own words confirming an explicit minimal private scaffold (skips the interview requirement).",
+        help=t("The user's own words confirming an explicit minimal private scaffold (skips the interview requirement)."),
     )
-    contract_verify = contract_sub.add_parser("verify", help="Verify a workspace against the package contract; JSON blockers for self-repair")
+    contract_verify = contract_sub.add_parser("verify", help=t("Verify a workspace against the package contract; JSON blockers for self-repair"))
     contract_verify.add_argument("folder")
     contract_verify.add_argument("--mode", choices=["single", "team", "package"], default="single")
     contract_complete = contract_sub.add_parser(
         "complete",
-        help="Fill every contract artifact the package's own routing card already answers")
+        help=t("Fill every contract artifact the package's own routing card already answers"))
     contract_complete.add_argument("workspace")
     contract_complete.add_argument("--slug", default="")
     contract_complete.add_argument("--mode", choices=["single", "team", "package"], default="")
     contract_resolve_target = contract_sub.add_parser(
         "resolve-target",
-        help="Resolve one explicit user-confirmed package folder without defaulting to the cwd",
+        help=t("Resolve one explicit user-confirmed package folder without defaulting to the cwd"),
     )
     contract_resolve_target.add_argument("target")
     contract_resolve_target.add_argument("--base", default=None)
-    contract_prompt = contract_sub.add_parser("prompt", help="Render the contract artifact list as prompt bullet lines")
+    contract_prompt = contract_sub.add_parser("prompt", help=t("Render the contract artifact list as prompt bullet lines"))
     contract_prompt.add_argument("--mode", choices=["single", "team", "package"], default="single")
-    contract_workspace_prepare = contract_sub.add_parser("workspace-prepare", help="Create a private target-only candidate with read-only donor inventories")
-    contract_workspace_prepare.add_argument("--target", action=_ExplicitSingleValueAction, required=True, help="Explicit canonical target folder")
-    contract_workspace_prepare.add_argument("--source", action="append", default=[], help="Additional read-only source folder; repeat for more sources")
-    contract_workspace_prepare.add_argument("--staging-dir", action=_ExplicitSingleValueAction, required=True, help="New private staging directory")
-    contract_workspace_inspect = contract_sub.add_parser("workspace-inspect", help="Inspect the current candidate without approving or executing it")
-    contract_workspace_inspect.add_argument("workspace_json", help="Exact workspace.json path")
-    contract_workspace_verify = contract_sub.add_parser("workspace-verify", help="Verify source and candidate snapshot digests")
-    contract_workspace_verify.add_argument("workspace_json", help="Exact workspace.json path")
-    contract_workspace_verify.add_argument("--candidate-digest", action=_ExplicitSingleValueAction, default=None, help="Expected inspected candidate digest; defaults to the initial digest")
-    contract_workspace_restore = contract_sub.add_parser("workspace-restore", help="Restore selected validated target contracts to one inspected candidate")
-    contract_workspace_restore.add_argument("workspace_json", help="Exact workspace.json path")
-    contract_workspace_restore.add_argument("--candidate-digest", action=_ExplicitSingleValueAction, required=True, help="Expected inspected candidate digest")
-    contract_snapshot = contract_sub.add_parser("experiment-snapshot", help="Capture a hash-pinned candidate package without executing it")
-    contract_snapshot.add_argument("workspace_json", help="Exact workspace.json path")
-    contract_snapshot.add_argument("--candidate-digest", action=_ExplicitSingleValueAction, required=True, help="Expected inspected and restored candidate digest")
-    contract_snapshot_verify = contract_sub.add_parser("experiment-snapshot-verify", help="Verify a pinned candidate package without executing or approving it")
-    contract_snapshot_verify.add_argument("workspace_json", help="Exact workspace.json path")
-    contract_snapshot_verify.add_argument("snapshot_json", help="Exact snapshot.json path")
-    contract_snapshot_verify.add_argument("--snapshot-digest", action=_ExplicitSingleValueAction, required=True, help="Snapshot digest retained independently of snapshot.json")
+    contract_workspace_prepare = contract_sub.add_parser("workspace-prepare", help=t("Create a private target-only candidate with read-only donor inventories"))
+    contract_workspace_prepare.add_argument("--target", action=_ExplicitSingleValueAction, required=True, help=t("Explicit canonical target folder"))
+    contract_workspace_prepare.add_argument("--source", action="append", default=[], help=t("Additional read-only source folder; repeat for more sources"))
+    contract_workspace_prepare.add_argument("--staging-dir", action=_ExplicitSingleValueAction, required=True, help=t("New private staging directory"))
+    contract_workspace_inspect = contract_sub.add_parser("workspace-inspect", help=t("Inspect the current candidate without approving or executing it"))
+    contract_workspace_inspect.add_argument("workspace_json", help=t("Exact workspace.json path"))
+    contract_workspace_verify = contract_sub.add_parser("workspace-verify", help=t("Verify source and candidate snapshot digests"))
+    contract_workspace_verify.add_argument("workspace_json", help=t("Exact workspace.json path"))
+    contract_workspace_verify.add_argument("--candidate-digest", action=_ExplicitSingleValueAction, default=None, help=t("Expected inspected candidate digest; defaults to the initial digest"))
+    contract_workspace_restore = contract_sub.add_parser("workspace-restore", help=t("Restore selected validated target contracts to one inspected candidate"))
+    contract_workspace_restore.add_argument("workspace_json", help=t("Exact workspace.json path"))
+    contract_workspace_restore.add_argument("--candidate-digest", action=_ExplicitSingleValueAction, required=True, help=t("Expected inspected candidate digest"))
+    contract_snapshot = contract_sub.add_parser("experiment-snapshot", help=t("Capture a hash-pinned candidate package without executing it"))
+    contract_snapshot.add_argument("workspace_json", help=t("Exact workspace.json path"))
+    contract_snapshot.add_argument("--candidate-digest", action=_ExplicitSingleValueAction, required=True, help=t("Expected inspected and restored candidate digest"))
+    contract_snapshot_verify = contract_sub.add_parser("experiment-snapshot-verify", help=t("Verify a pinned candidate package without executing or approving it"))
+    contract_snapshot_verify.add_argument("workspace_json", help=t("Exact workspace.json path"))
+    contract_snapshot_verify.add_argument("snapshot_json", help=t("Exact snapshot.json path"))
+    contract_snapshot_verify.add_argument("--snapshot-digest", action=_ExplicitSingleValueAction, required=True, help=t("Snapshot digest retained independently of snapshot.json"))
     for candidate_command in (contract_workspace_inspect, contract_workspace_verify, contract_workspace_restore, contract_snapshot, contract_snapshot_verify):
-        candidate_command.add_argument("--allow-added-skills", action="store_true", help="Explicitly allow validated additive manifest skills; pass at each step")
-    contract_experiment_check = contract_sub.add_parser("experiment-check", help="Validate previously reported experiment records without running a model")
-    contract_experiment_check.add_argument("--plan", action=_ExplicitSingleValueAction, required=True, help="Bounded experiment plan JSON")
-    contract_experiment_check.add_argument("--records", action=_ExplicitSingleValueAction, required=True, help="JSON array of records, or an object with records and optional reviews")
+        candidate_command.add_argument("--allow-added-skills", action="store_true", help=t("Explicitly allow validated additive manifest skills; pass at each step"))
+    contract_experiment_check = contract_sub.add_parser("experiment-check", help=t("Validate previously reported experiment records without running a model"))
+    contract_experiment_check.add_argument("--plan", action=_ExplicitSingleValueAction, required=True, help=t("Bounded experiment plan JSON"))
+    contract_experiment_check.add_argument("--records", action=_ExplicitSingleValueAction, required=True, help=t("JSON array of records, or an object with records and optional reviews"))
 
-    ao = sub.add_parser("ao", help="Agent Ontology commands")
+    ao = sub.add_parser("ao", help=t("Agent Ontology commands"))
     ao_sub = ao.add_subparsers(dest="ao_command", required=True)
-    ao_lint = ao_sub.add_parser("lint", help="Validate AO graph and grammar")
+    ao_lint = ao_sub.add_parser("lint", help=t("Validate AO graph and grammar"))
     ao_lint.add_argument("project", nargs="?", default=".")
-    ao_migrate = ao_sub.add_parser("migrate", help="Build/rebuild canonical AO JSONL graph")
+    ao_migrate = ao_sub.add_parser("migrate", help=t("Build/rebuild canonical AO JSONL graph"))
     ao_migrate.add_argument("project", nargs="?", default=".")
-    ao_migrate.add_argument("--no-write", action="store_true", help="Dry-run only (do not write JSONL)")
-    ao_migrate.add_argument("--overwrite", action="store_true", help="Overwrite existing AO directory")
-    ao_graph = ao_sub.add_parser("graph", help="Print AO graph summary")
+    ao_migrate.add_argument("--no-write", action="store_true", help=t("Dry-run only (do not write JSONL)"))
+    ao_migrate.add_argument("--overwrite", action="store_true", help=t("Overwrite existing AO directory"))
+    ao_graph = ao_sub.add_parser("graph", help=t("Print AO graph summary"))
     ao_graph.add_argument("project", nargs="?", default=".")
-    ao_graph.add_argument("--agent", default=None, help="Optional agent id filter")
-    ao_query = ao_sub.add_parser("query", help="Run AO queries over the graph")
+    ao_graph.add_argument("--agent", default=None, help=t("Optional agent id filter"))
+    ao_query = ao_sub.add_parser("query", help=t("Run AO queries over the graph"))
     ao_query.add_argument("query")
     ao_query.add_argument("project", nargs="?", default=".")
-    ao_query.add_argument("--max", type=int, default=100, help="Maximum query results returned")
-    ao_plan = ao_sub.add_parser("plan", help="Find AO path between two agents")
-    ao_plan.add_argument("start", help="Source agent id")
-    ao_plan.add_argument("target", help="Target agent id")
+    ao_query.add_argument("--max", type=int, default=100, help=t("Maximum query results returned"))
+    ao_plan = ao_sub.add_parser("plan", help=t("Find AO path between two agents"))
+    ao_plan.add_argument("start", help=t("Source agent id"))
+    ao_plan.add_argument("target", help=t("Target agent id"))
     ao_plan.add_argument("project", nargs="?", default=".")
-    ao_plan.add_argument("--max-depth", type=int, default=5, help="Search depth")
-    ao_plan.add_argument("--relation", default=None, help="Optional relation filter")
-    ao_plan.add_argument("--allow-blocked", action="store_true", help="Allow paths through blocked edges")
-    ao_diff = ao_sub.add_parser("diff", help="Diff AO graph against migration output")
+    ao_plan.add_argument("--max-depth", type=int, default=5, help=t("Search depth"))
+    ao_plan.add_argument("--relation", default=None, help=t("Optional relation filter"))
+    ao_plan.add_argument("--allow-blocked", action="store_true", help=t("Allow paths through blocked edges"))
+    ao_diff = ao_sub.add_parser("diff", help=t("Diff AO graph against migration output"))
     ao_diff.add_argument("project", nargs="?", default=".")
-    ao_reach = ao_sub.add_parser("reachable", help="Alias for plan path lookup")
+    ao_reach = ao_sub.add_parser("reachable", help=t("Alias for plan path lookup"))
     ao_reach.add_argument("start")
     ao_reach.add_argument("target")
     ao_reach.add_argument("project", nargs="?", default=".")
     ao_reach.add_argument("--max-depth", type=int, default=6)
     ao_reach.add_argument("--relation", default=None)
     ao_reach.add_argument("--allow-blocked", action="store_true")
-    ao_a2a = ao_sub.add_parser("a2a", help="A2A Agent Card import/export boundary")
+    ao_a2a = ao_sub.add_parser("a2a", help=t("A2A Agent Card import/export boundary"))
     ao_a2a_sub = ao_a2a.add_subparsers(dest="a2a_command", required=True)
-    ao_a2a_import = ao_a2a_sub.add_parser("import", help="Import an external A2A AgentCard (proposes aligned_with; never can_invoke)")
-    ao_a2a_import.add_argument("card", help="Path to an A2A AgentCard JSON file")
+    ao_a2a_import = ao_a2a_sub.add_parser("import", help=t("Import an external A2A AgentCard (proposes aligned_with; never can_invoke)"))
+    ao_a2a_import.add_argument("card", help=t("Path to an A2A AgentCard JSON file"))
     ao_a2a_import.add_argument("project", nargs="?", default=".")
-    ao_a2a_export = ao_a2a_sub.add_parser("export", help="Export an internal agent as an A2A AgentCard")
+    ao_a2a_export = ao_a2a_sub.add_parser("export", help=t("Export an internal agent as an A2A AgentCard"))
     ao_a2a_export.add_argument("project", nargs="?", default=".")
-    ao_a2a_export.add_argument("--agent", default=None, help="Agent id to export (default: local meta-agent)")
-    ao_a2a_registry = ao_a2a_sub.add_parser("registry", help="Queryable A2A registry of internal agents (with identity blocks)")
+    ao_a2a_export.add_argument("--agent", default=None, help=t("Agent id to export (default: local meta-agent)"))
+    ao_a2a_registry = ao_a2a_sub.add_parser("registry", help=t("Queryable A2A registry of internal agents (with identity blocks)"))
     ao_a2a_registry.add_argument("project", nargs="?", default=".")
-    ao_okf = ao_sub.add_parser("okf", help="OKF (Open Knowledge Format) bundle import/export")
+    ao_okf = ao_sub.add_parser("okf", help=t("OKF (Open Knowledge Format) bundle import/export"))
     ao_okf_sub = ao_okf.add_subparsers(dest="okf_command", required=True)
-    ao_okf_export = ao_okf_sub.add_parser("export", help="Serialize the AO graph to an OKF Markdown bundle (redaction-safe)")
+    ao_okf_export = ao_okf_sub.add_parser("export", help=t("Serialize the AO graph to an OKF Markdown bundle (redaction-safe)"))
     ao_okf_export.add_argument("project", nargs="?", default=".")
-    ao_okf_export.add_argument("--out", default=None, help="Output bundle directory (default: .agentlas/okf-export)")
-    ao_okf_import = ao_okf_sub.add_parser("import", help="Parse an external OKF bundle into nodes/edges (proposal only)")
-    ao_okf_import.add_argument("bundle", help="Path to an OKF bundle directory")
+    ao_okf_export.add_argument("--out", default=None, help=t("Output bundle directory (default: .agentlas/okf-export)"))
+    ao_okf_import = ao_okf_sub.add_parser("import", help=t("Parse an external OKF bundle into nodes/edges (proposal only)"))
+    ao_okf_import.add_argument("bundle", help=t("Path to an OKF bundle directory"))
     ao_okf_import.add_argument("project", nargs="?", default=".")
-    ao_pack = ao_sub.add_parser("pack", help="Build an installable Ontology Pack manifest")
+    ao_pack = ao_sub.add_parser("pack", help=t("Build an installable Ontology Pack manifest"))
     ao_pack.add_argument("project", nargs="?", default=".")
-    ao_os = ao_sub.add_parser("os", help="Agent OS kernel-module surface (live status)")
+    ao_os = ao_sub.add_parser("os", help=t("Agent OS kernel-module surface (live status)"))
     ao_os.add_argument("project", nargs="?", default=".")
-    ao_catalog = ao_sub.add_parser("catalog", help="Knowledge Catalog descriptor over an OKF export (cross-runtime)")
+    ao_catalog = ao_sub.add_parser("catalog", help=t("Knowledge Catalog descriptor over an OKF export (cross-runtime)"))
     ao_catalog.add_argument("project", nargs="?", default=".")
-    ao_catalog.add_argument("--out", default=None, help="OKF bundle output dir")
-    ao_catalog.add_argument("--no-export", action="store_true", help="Describe without re-exporting the bundle")
-    ao_pipeline = ao_sub.add_parser("pipeline", help="Plan a multi-stage pipeline via produces/consumes edges")
-    ao_pipeline.add_argument("artifact", help="Target artifact the pipeline must produce")
+    ao_catalog.add_argument("--out", default=None, help=t("OKF bundle output dir"))
+    ao_catalog.add_argument("--no-export", action="store_true", help=t("Describe without re-exporting the bundle"))
+    ao_pipeline = ao_sub.add_parser("pipeline", help=t("Plan a multi-stage pipeline via produces/consumes edges"))
+    ao_pipeline.add_argument("artifact", help=t("Target artifact the pipeline must produce"))
     ao_pipeline.add_argument("project", nargs="?", default=".")
 
-    route = sub.add_parser("route", help="Route a natural-language request through Agentlas Hub by default")
+    route = sub.add_parser("route", help=t("Route a natural-language request through Agentlas Hub by default"))
     route.add_argument("query")
     route.add_argument("--project", default=".")
     route.add_argument(
         "--ensure-project",
         action="store_true",
-        help="Explicitly install/refresh private .agentlas project state before routing.",
+        help=t("Explicitly install/refresh private .agentlas project state before routing."),
     )
     route.add_argument("--runtime", default="terminal")
     route.add_argument("--no-hub", action="store_true")
-    route.add_argument("--approve-hub", action="store_true", help="Legacy no-op; Hub lookup already uses redacted keywords only")
-    route.add_argument("--hub-only", action="store_true", help="Skip local cards and search the public Agentlas Hub only (default unless --allow-local-routing is set)")
+    route.add_argument("--approve-hub", action="store_true", help=t("Legacy no-op; Hub lookup already uses redacted keywords only"))
+    route.add_argument("--hub-only", action="store_true", help=t("Skip local cards and search the public Agentlas Hub only (default unless --allow-local-routing is set)"))
     route.add_argument("--allow-local-routing", action="store_true", help=argparse.SUPPRESS)
     route.add_argument(
         "--scope",
         choices=["network", "cloud"],
         default="network",
-        help="network = public Agentlas Hub; cloud = the signed-in owner's OWN cloud packages. cloud implies --hub-only (/hep-cloud).",
+        help=t("network = public Agentlas Hub; cloud = the signed-in owner's OWN cloud packages. cloud implies --hub-only (/hep-cloud)."),
     )
     route.add_argument(
         "--caller",
         default=None,
-        help="Caller agent id for AO deny/require gating (agent-to-agent calls supply this; omit for top-level user routing).",
+        help=t("Caller agent id for AO deny/require gating (agent-to-agent calls supply this; omit for top-level user routing)."),
     )
     route.add_argument(
         "--session-inventory",
         default=None,
-        help="JSON array of active host sessions for Stormbreaker pipeline scheduling (for example Codex, Claude, GLM, DeepSeek).",
+        help=t("JSON array of active host sessions for Stormbreaker pipeline scheduling (for example Codex, Claude, GLM, DeepSeek)."),
     )
     route.add_argument(
         "--brief",
         default=None,
-        help="Path to a Work Brief JSON (briefing interview output) or a project dir containing .agentlas/work-brief.json. Extends stage detection and rides along into pipeline packets.",
+        help=t("Path to a Work Brief JSON (briefing interview output) or a project dir containing .agentlas/work-brief.json. Extends stage detection and rides along into pipeline packets."),
     )
-    route.add_argument("--auto-run", action="store_true", help="When routing returns a pipeline execution_fabric, run it with Stormbreaker.")
-    route.add_argument("--plan-only", action="store_true", help="Return the route/plan only, even when --auto-run is present.")
-    route.add_argument("--background", action="store_true", help="With --auto-run, detach the Stormbreaker packet runner.")
+    route.add_argument("--auto-run", action="store_true", help=t("When routing returns a pipeline execution_fabric, run it with Stormbreaker."))
+    route.add_argument("--plan-only", action="store_true", help=t("Return the route/plan only, even when --auto-run is present."))
+    route.add_argument("--background", action="store_true", help=t("With --auto-run, detach the Stormbreaker packet runner."))
     _add_ignored_research_flags(route)
     route.add_argument(
         "--executor-command",
         default=None,
-        help="With --auto-run, shell command launched once per packet. Packet data is exposed through STORMBREAKER_* env vars.",
+        help=t("With --auto-run, shell command launched once per packet. Packet data is exposed through STORMBREAKER_* env vars."),
     )
     route.add_argument(
         "--verifier-command",
         default=None,
-        help="With --auto-run, separate nonce-bound verifier command required before a packet may pass.",
+        help=t("With --auto-run, separate nonce-bound verifier command required before a packet may pass."),
     )
     route.add_argument(
         "--execute-card-commands",
         action="store_true",
-        help="With --auto-run, execute non-slash card canonical_command values as shell commands.",
+        help=t("With --auto-run, execute non-slash card canonical_command values as shell commands."),
     )
-    route.add_argument("--max-workers", type=int, default=None, help="With --auto-run, maximum concurrent packet workers.")
-    route.add_argument("--timeout", type=int, default=900, help="With --auto-run, per-packet executor timeout in seconds.")
+    route.add_argument("--max-workers", type=int, default=None, help=t("With --auto-run, maximum concurrent packet workers."))
+    route.add_argument("--timeout", type=int, default=900, help=t("With --auto-run, per-packet executor timeout in seconds."))
 
-    stormbreaker = sub.add_parser("stormbreaker", help="Stormbreaker packet runner")
+    stormbreaker = sub.add_parser("stormbreaker", help=t("Stormbreaker packet runner"))
     stormbreaker_sub = stormbreaker.add_subparsers(dest="stormbreaker_command", required=True)
     stormbreaker_sub.add_parser(
         "harness",
-        help="Print the canonical Goal + UltraCode harness contract for host runtimes",
+        help=t("Print the canonical Goal + UltraCode harness contract for host runtimes"),
     )
-    stormbreaker_run = stormbreaker_sub.add_parser("run", help="Route and execute a pipeline execution_fabric")
+    stormbreaker_run = stormbreaker_sub.add_parser("run", help=t("Route and execute a pipeline execution_fabric"))
     _configure_stormbreaker_run_parser(stormbreaker_run)
     stormbreaker_shortcut = sub.add_parser(
         "hep-storm",
-        help="Cross-platform shortcut for 'stormbreaker run'",
+        help=t("Cross-platform shortcut for 'stormbreaker run'"),
     )
     _configure_stormbreaker_run_parser(stormbreaker_shortcut)
     network_pipeline = sub.add_parser("network-pipeline", help=argparse.SUPPRESS)
     _configure_stormbreaker_run_parser(network_pipeline)
 
     stormbreaker_journal = stormbreaker_sub.add_parser(
-        "journal", help="Inspect or repair a run journal so an interrupted run can resume"
+        "journal", help=t("Inspect or repair a run journal so an interrupted run can resume")
     )
     journal_sub = stormbreaker_journal.add_subparsers(dest="journal_command", required=True)
     for journal_name in ("status", "verify", "repair", "gate"):
         journal_cmd = journal_sub.add_parser(journal_name)
-        journal_cmd.add_argument("--run-id", default=None, help="Run id under .agentlas/stormbreaker/journal/")
-        journal_cmd.add_argument("--journal", default=None, help="Explicit journal path (overrides --run-id/--project)")
+        journal_cmd.add_argument("--run-id", default=None, help=t("Run id under .agentlas/stormbreaker/journal/"))
+        journal_cmd.add_argument("--journal", default=None, help=t("Explicit journal path (overrides --run-id/--project)"))
         journal_cmd.add_argument("--project", default=".")
         if journal_name == "status":
-            journal_cmd.add_argument("--loop-threshold", type=int, default=3, help="Restarts of one step before a hard stop")
+            journal_cmd.add_argument("--loop-threshold", type=int, default=3, help=t("Restarts of one step before a hard stop"))
         if journal_name == "repair":
             journal_cmd.add_argument("--reason", default="interrupted")
         if journal_name == "gate":
-            journal_cmd.add_argument("--allow-unverified", action="store_true", help="Do not block on completed-but-unverified steps")
+            journal_cmd.add_argument("--allow-unverified", action="store_true", help=t("Do not block on completed-but-unverified steps"))
 
     local_gui = sub.add_parser("local-gui", help=argparse.SUPPRESS)
     local_gui.add_argument("query")
@@ -1394,75 +1397,75 @@ def main(argv: list[str] | None = None) -> int:
     local_gui.add_argument("--allow-local", action="store_true", help=argparse.SUPPRESS)
     local_gui.add_argument("--local-first", action="store_true", help=argparse.SUPPRESS)
 
-    search = sub.add_parser("search", help="Show top owner-cloud and public Hub agent candidates without invoking")
+    search = sub.add_parser("search", help=t("Show top owner-cloud and public Hub agent candidates without invoking"))
     search.add_argument("query")
     search.add_argument("--project", default=".")
-    search.add_argument("--ensure-project", action="store_true", help="Explicitly bootstrap private project state before search.")
+    search.add_argument("--ensure-project", action="store_true", help=t("Explicitly bootstrap private project state before search."))
     search.add_argument("--runtime", default="terminal")
-    search.add_argument("--limit", type=int, default=10, help="Candidates per section (default 10, max 25)")
+    search.add_argument("--limit", type=int, default=10, help=t("Candidates per section (default 10, max 25)"))
 
-    call = sub.add_parser("call", help="Prepare explicitly named Hub/cloud agents")
-    call.add_argument("agents", help="Comma-separated slugs, for example: hub:agent-a, cloud:agent-b")
-    call.add_argument("context", nargs="*", help="Task context passed to the named agents")
-    call.add_argument("--context", dest="context_text", default=None, help="Context string (alternative to positional context)")
+    call = sub.add_parser("call", help=t("Prepare explicitly named Hub/cloud agents"))
+    call.add_argument("agents", help=t("Comma-separated slugs, for example: hub:agent-a, cloud:agent-b"))
+    call.add_argument("context", nargs="*", help=t("Task context passed to the named agents"))
+    call.add_argument("--context", dest="context_text", default=None, help=t("Context string (alternative to positional context)"))
     call.add_argument("--project", default=".")
-    call.add_argument("--ensure-project", action="store_true", help="Explicitly bootstrap private project state before the call.")
+    call.add_argument("--ensure-project", action="store_true", help=t("Explicitly bootstrap private project state before the call."))
     call.add_argument("--runtime", default="terminal")
     call.add_argument("--version", default="latest")
-    call.add_argument("--local-inventory", default=None, help="JSON array or comma list of installed plugin names for Hub plugin resolution")
+    call.add_argument("--local-inventory", default=None, help=t("JSON array or comma list of installed plugin names for Hub plugin resolution"))
 
-    register_agent = sub.add_parser("register-agent", help="Register an agent on this computer so it can be used (a Hub/Cloud slug, or a folder path)")
-    register_agent.add_argument("ref", nargs="?", help="hub:<slug>, cloud:<slug>, <slug> or an agent folder path")
-    register_agent.add_argument("--character", default=None, help="One of the preset characters (default: picked from the slug)")
-    register_agent.add_argument("--remove", default=None, metavar="SLUG", help="Remove a pointer folder this command made")
-    register_agent.add_argument("--legacy-drawers", action="store_true", help="Count the old networking/hub-agents drawers and the ones that need registering (deletes nothing)")
+    register_agent = sub.add_parser("register-agent", help=t("Register an agent on this computer so it can be used (a Hub/Cloud slug, or a folder path)"))
+    register_agent.add_argument("ref", nargs="?", help=t("hub:<slug>, cloud:<slug>, <slug> or an agent folder path"))
+    register_agent.add_argument("--character", default=None, help=t("One of the preset characters (default: picked from the slug)"))
+    register_agent.add_argument("--remove", default=None, metavar="SLUG", help=t("Remove a pointer folder this command made"))
+    register_agent.add_argument("--legacy-drawers", action="store_true", help=t("Count the old networking/hub-agents drawers and the ones that need registering (deletes nothing)"))
 
-    mcp = sub.add_parser("mcp", help="MCP integration")
+    mcp = sub.add_parser("mcp", help=t("MCP integration"))
     mcp_sub = mcp.add_subparsers(dest="mcp_command", required=True)
-    mcp_sub.add_parser("serve", help="Serve the network router as a local stdio MCP server")
+    mcp_sub.add_parser("serve", help=t("Serve the network router as a local stdio MCP server"))
 
-    workforce = sub.add_parser("workforce", help="Use Local, owner Cloud, and public Hub Workforce contracts")
+    workforce = sub.add_parser("workforce", help=t("Use Local, owner Cloud, and public Hub Workforce contracts"))
     workforce_sub = workforce.add_subparsers(dest="workforce_command", required=True)
-    workforce_search = workforce_sub.add_parser("search", help="Return content-fit candidates; never select a team")
-    workforce_search.add_argument("work_order", help="Path to an agentlas.workforce-work-order.v1 JSON file")
+    workforce_search = workforce_sub.add_parser("search", help=t("Return content-fit candidates; never select a team"))
+    workforce_search.add_argument("work_order", help=t("Path to an agentlas.workforce-work-order.v1 JSON file"))
     workforce_search.add_argument("--expand-slot", action="append", default=[])
     workforce_search.add_argument(
         "--scope",
         choices=["network", "local", "cloud", "hub"],
         default="network",
-        help="network=Local+Cloud+Hub; or restrict to one exact source",
+        help=t("network=Local+Cloud+Hub; or restrict to one exact source"),
     )
-    workforce_register = workforce_sub.add_parser("local-register", help="Register one explicit local agent/team root")
+    workforce_register = workforce_sub.add_parser("local-register", help=t("Register one explicit local agent/team root"))
     workforce_register.add_argument("path")
-    workforce_remove = workforce_sub.add_parser("local-remove", help="Remove one local definition or source root")
+    workforce_remove = workforce_sub.add_parser("local-remove", help=t("Remove one local definition or source root"))
     workforce_remove.add_argument("target")
-    workforce_sub.add_parser("local-list", help="List registered local Workforce definitions")
-    workforce_reconcile = workforce_sub.add_parser("local-reconcile", help="Reconcile explicit networking sources/cards")
+    workforce_sub.add_parser("local-list", help=t("List registered local Workforce definitions"))
+    workforce_reconcile = workforce_sub.add_parser("local-reconcile", help=t("Reconcile explicit networking sources/cards"))
     workforce_reconcile.add_argument("--networking-home", default=None)
     workforce_repair = workforce_sub.add_parser(
         "local-repair",
-        help="Recompile stored releases left behind by an older profile compiler",
+        help=t("Recompile stored releases left behind by an older profile compiler"),
     )
     workforce_repair.add_argument(
         "--dry-run",
         action="store_true",
-        help="Report which stored releases are stale without rewriting them",
+        help=t("Report which stored releases are stale without rewriting them"),
     )
     workforce_repair_release = workforce_sub.add_parser(
         "local-repair-release",
-        help="Re-import the source of one registered local agent as a new release",
+        help=t("Re-import the source of one registered local agent as a new release"),
     )
-    workforce_repair_release.add_argument("target", help="Definition id or source folder")
+    workforce_repair_release.add_argument("target", help=t("Definition id or source folder"))
     workforce_autoregister = workforce_sub.add_parser(
         "local-autoregister",
-        help="Register packages that have an instruction file from the builder's agent folder",
+        help=t("Register packages that have an instruction file from the builder's agent folder"),
     )
-    workforce_autoregister.add_argument("--home", default=None, help="Agent folder (default: the global Agentlas agent folder)")
-    workforce_validate = workforce_sub.add_parser("validate", help="Validate a host-LLM staffing decision")
+    workforce_autoregister.add_argument("--home", default=None, help=t("Agent folder (default: the global Agentlas agent folder)"))
+    workforce_validate = workforce_sub.add_parser("validate", help=t("Validate a host-LLM staffing decision"))
     workforce_validate.add_argument("work_order")
     workforce_validate.add_argument(
         "candidate_set",
-        help="CandidateSet JSON, or the complete federation result returned by source-scoped search",
+        help=t("CandidateSet JSON, or the complete federation result returned by source-scoped search"),
     )
     workforce_validate.add_argument("selection")
     # Generated from the schema, not retyped in prose: of the 15 fields the work
@@ -1470,36 +1473,36 @@ def main(argv: list[str] | None = None) -> int:
     # sets additionalProperties:false — so every first attempt failed on names.
     workforce_sub.add_parser(
         "work-order-prompt",
-        help="Print the work order's required fields, generated from the schema",
+        help=t("Print the work order's required fields, generated from the schema"),
     )
-    workforce_prepare = workforce_sub.add_parser("prepare", help="Pin exact selected releases and fetch BYOM bundles")
+    workforce_prepare = workforce_sub.add_parser("prepare", help=t("Pin exact selected releases and fetch BYOM bundles"))
     workforce_prepare.add_argument("work_order")
     workforce_prepare.add_argument(
         "candidate_set",
-        help="CandidateSet JSON, or the complete federation result returned by source-scoped search",
+        help=t("CandidateSet JSON, or the complete federation result returned by source-scoped search"),
     )
     workforce_prepare.add_argument("selection")
     workforce_prepare.add_argument("validation_receipt")
     workforce_prepare.add_argument(
         "--occurrence-id",
         required=True,
-        help="Stable logical occurrence id reused only when retrying this exact prepare request",
+        help=t("Stable logical occurrence id reused only when retrying this exact prepare request"),
     )
     workforce_prepare.add_argument(
         "--project",
         default=".",
-        help="Current project/workspace; successful preparation is automatically bound here",
+        help=t("Current project/workspace; successful preparation is automatically bound here"),
     )
     workforce_prepare.add_argument(
         "--goal-id",
         default=None,
-        help="Optional host Task/conversation id; omitted derives from WorkOrder id",
+        help=t("Optional host Task/conversation id; omitted derives from WorkOrder id"),
     )
     workforce_prepare.add_argument("--account-subject", default=None, help=argparse.SUPPRESS)
     workforce_prepare.add_argument("--hub-base-url", default=None, help=argparse.SUPPRESS)
     workforce_receipt_validate = workforce_sub.add_parser(
         "receipt-validate",
-        help="Read-only validation of a host-produced execution receipt",
+        help=t("Read-only validation of a host-produced execution receipt"),
     )
     workforce_receipt_validate.add_argument("receipt")
     workforce_receipt_validate.add_argument("execution_plan")
@@ -1507,12 +1510,12 @@ def main(argv: list[str] | None = None) -> int:
     workforce_receipt_validate.add_argument("--benchmark-mode", action="store_true")
     workforce_execute = workforce_sub.add_parser(
         "execute",
-        help="Run one exact cached goal plan through an explicit host adapter",
+        help=t("Run one exact cached goal plan through an explicit host adapter"),
     )
     workforce_execute.add_argument(
         "--adapter-argv-json",
         required=True,
-        help="JSON argv array for the provider-neutral host adapter; no shell is used",
+        help=t("JSON argv array for the provider-neutral host adapter; no shell is used"),
     )
     workforce_execute.add_argument("--goal-id", default=None)
     workforce_execute.add_argument("--project", default=".")
@@ -1521,17 +1524,17 @@ def main(argv: list[str] | None = None) -> int:
     workforce_execute.add_argument("--hub-base-url", default=None, help=argparse.SUPPRESS)
     workforce_goal_bind = workforce_sub.add_parser(
         "goal-bind",
-        help="Bind an exact prepared roster until explicit goal completion",
+        help=t("Bind an exact prepared roster until explicit goal completion"),
     )
     workforce_goal_bind.add_argument("goal_id")
-    workforce_goal_bind.add_argument("preparation", help="Prepared execution plan/wrapper JSON")
+    workforce_goal_bind.add_argument("preparation", help=t("Prepared execution plan/wrapper JSON"))
     workforce_goal_bind.add_argument("--project", default=".")
     workforce_goal_bind.add_argument("--label", default=None)
     workforce_goal_bind.add_argument("--account-subject", default=None, help=argparse.SUPPRESS)
     workforce_goal_bind.add_argument("--hub-base-url", default=None, help=argparse.SUPPRESS)
     workforce_goal_status = workforce_sub.add_parser(
         "goal-status",
-        help="Read the active account/project Workforce goal roster",
+        help=t("Read the active account/project Workforce goal roster"),
     )
     workforce_goal_status.add_argument("--goal-id", default=None)
     workforce_goal_status.add_argument("--project", default=".")
@@ -1540,7 +1543,7 @@ def main(argv: list[str] | None = None) -> int:
     workforce_goal_status.add_argument("--hub-base-url", default=None, help=argparse.SUPPRESS)
     workforce_goal_runtime = workforce_sub.add_parser(
         "goal-runtime",
-        help="Load cached prepared plans, including free Hub plans and unexpired legacy leases",
+        help=t("Load cached prepared plans, including free Hub plans and unexpired legacy leases"),
     )
     workforce_goal_runtime.add_argument("--goal-id", default=None)
     workforce_goal_runtime.add_argument("--project", default=".")
@@ -1548,7 +1551,7 @@ def main(argv: list[str] | None = None) -> int:
     workforce_goal_runtime.add_argument("--hub-base-url", default=None, help=argparse.SUPPRESS)
     workforce_goal_turn = workforce_sub.add_parser(
         "goal-turn",
-        help="Record a content-free reuse/recruit/local/standby decision",
+        help=t("Record a content-free reuse/recruit/local/standby decision"),
     )
     workforce_goal_turn.add_argument("goal_id")
     workforce_goal_turn.add_argument("turn_id")
@@ -1565,7 +1568,7 @@ def main(argv: list[str] | None = None) -> int:
     workforce_goal_turn.add_argument("--hub-base-url", default=None, help=argparse.SUPPRESS)
     workforce_goal_complete = workforce_sub.add_parser(
         "goal-complete",
-        help="Explicitly complete/cancel a durable Workforce goal binding",
+        help=t("Explicitly complete/cancel a durable Workforce goal binding"),
     )
     workforce_goal_complete.add_argument("goal_id")
     workforce_goal_complete.add_argument("--project", default=".")
@@ -1578,7 +1581,7 @@ def main(argv: list[str] | None = None) -> int:
     workforce_goal_complete.add_argument(
         "--explicit",
         action="store_true",
-        help="Required acknowledgement that the goal itself is terminal",
+        help=t("Required acknowledgement that the goal itself is terminal"),
     )
     workforce_goal_complete.add_argument("--account-subject", default=None, help=argparse.SUPPRESS)
     workforce_goal_complete.add_argument("--hub-base-url", default=None, help=argparse.SUPPRESS)
@@ -1588,7 +1591,7 @@ def main(argv: list[str] | None = None) -> int:
     # axis is already machine-local.
     workforce_goal_ledger = workforce_sub.add_parser(
         "goal-ledger",
-        help="Persistent-goal ledger: objective, tasks, cycle accounting, continue decision",
+        help=t("Persistent-goal ledger: objective, tasks, cycle accounting, continue decision"),
     )
     workforce_goal_ledger.add_argument(
         "ledger_action",
@@ -1607,7 +1610,7 @@ def main(argv: list[str] | None = None) -> int:
     workforce_goal_ledger.add_argument("--objective", default=None)
     workforce_goal_ledger.add_argument("--criteria", action="append", default=[])
     workforce_goal_ledger.add_argument("--task", action="append", default=[],
-                                       help="Task summary (repeatable)")
+                                       help=t("Task summary (repeatable)"))
     workforce_goal_ledger.add_argument("--task-id", default=None)
     workforce_goal_ledger.add_argument("--evidence", default=None)
     workforce_goal_ledger.add_argument("--progress-key", default=None)
@@ -1615,7 +1618,7 @@ def main(argv: list[str] | None = None) -> int:
     workforce_goal_ledger.add_argument("--outcome", default=None)
     workforce_goal_ledger.add_argument("--next-cycle-at", default=None)
     workforce_goal_ledger.add_argument("--deadline", default=None,
-                                       help="Wallclock deadline (ISO-8601); absent = unlimited")
+                                       help=t("Wallclock deadline (ISO-8601); absent = unlimited"))
     workforce_goal_ledger.add_argument("--max-cycles", type=int, default=None)
     workforce_goal_ledger.add_argument("--max-cost", type=float, default=None)
     workforce_goal_ledger.add_argument("--stall-window", type=int, default=None)
@@ -1644,12 +1647,12 @@ def main(argv: list[str] | None = None) -> int:
                     session.close()
             elif args.recall_action == "search":
                 if not args.recall_text:
-                    parser.error("memory search needs a query")
+                    parser.error(t("memory search needs a query"))
                 result = memory_recall.search({"query": args.recall_text, "limit": args.limit or 8,
                                                "scope": "owner_all" if args.all_projects else "default"})
             else:
                 if not args.recall_text:
-                    parser.error("memory timeline needs a since time, e.g. 2026-08-30T05:00:00Z")
+                    parser.error(t("memory timeline needs a since time, e.g. 2026-08-30T05:00:00Z"))
                 result = memory_recall.timeline({"since": args.recall_text, "until": args.until, "limit": args.limit or 40,
                                                  "scope": "owner_all" if args.all_projects else "default"})
         except memory_recall.RecallError as error:
@@ -1663,8 +1666,8 @@ def main(argv: list[str] | None = None) -> int:
         home = Path.home()
         if args.host_name in {"antigravity", "grok"} or args.host_action in {"install", "remove"}:
             if args.host_name not in {"antigravity", "grok"} or args.host_action == "session" or args.host_arguments:
-                parser.error("Antigravity and Grok have no session loader: use host install|status|remove "
-                             "antigravity|grok; Claude and Codex use host status|session")
+                parser.error(t("Antigravity and Grok have no session loader: use host install|status|remove "
+                             "antigravity|grok; Claude and Codex use host status|session"))
             from . import host_plugin_cli
 
             result = getattr(host_plugin_cli, args.host_action)(args.host_name, root, home)
@@ -1672,7 +1675,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1 if result.get("status") in {"conflict", "error"} else 0
         if args.host_action == "status":
             if args.host_arguments:
-                parser.error("host status accepts a host name only")
+                parser.error(t("host status accepts a host name only"))
             result = status(root, home, args.host_name)
             emit(result)
             return 1 if result.get("status") in {"conflict", "error"} else 0
@@ -1703,7 +1706,7 @@ def main(argv: list[str] | None = None) -> int:
         from .feature_preferences import FEATURES, FeaturePreferenceError, feature_status, set_feature
 
         if args.feature_action != "status" and not args.feature_name:
-            parser.error("features on/off requires a feature name")
+            parser.error(t("features on/off requires a feature name"))
         if args.feature_name and args.feature_name not in FEATURES:
             parser.error("unknown feature; choose one of: " + ", ".join(FEATURES))
         try:
@@ -2036,7 +2039,7 @@ def main(argv: list[str] | None = None) -> int:
                     **({"verify": "unreachable"} if verified is None else {}),
                 }
             else:
-                parser.error("unhandled auth command")
+                parser.error(t("unhandled auth command"))
             # Never print token values from the CLI. Keep normalization inside
             # the protected block so a malformed auth result cannot escape as
             # an AttributeError traceback either.
@@ -3187,7 +3190,7 @@ def main(argv: list[str] | None = None) -> int:
                     "repaired": journal.repair_dangling(reason=args.reason),
                 }
             )
-        parser.error("unhandled stormbreaker journal command")
+        parser.error(t("unhandled stormbreaker journal command"))
         return 2
     if args.command in {"hep-storm", "network-pipeline"} or (
         args.command == "stormbreaker" and args.stormbreaker_command == "run"
@@ -3518,7 +3521,7 @@ def main(argv: list[str] | None = None) -> int:
             emit(result)
             return 0 if result.get("found") else 1
         return emit({"status": "error", "message": f"unknown ao command: {args.ao_command}"}) or 2
-    parser.error("unhandled command")
+    parser.error(t("unhandled command"))
     return 2
 
 
@@ -3685,20 +3688,25 @@ def run_doctor() -> dict[str, Any]:
     if needs_shim:
         try:
             _write_python_shims(bin_dir, sys.executable)
-            checks["actions"].append("wrote bin/python3 and bin/python3.cmd shim to current Python")
+            checks["actions"].append(t("wrote bin/python3 and bin/python3.cmd shim to current Python"))
             checks["external_python3_after_shim"] = _probe_python_command(str(bin_dir / "python3"))
         except OSError as exc:
-            checks["actions"].append(f"python3 shim failed: {exc}")
+            checks["actions"].append(t("python3 shim failed: {error}", error=exc))
     if release is None:
-        checks["actions"].append("missing RELEASE marker; reinstall with scripts/install-all-runtimes.sh")
+        checks["actions"].append(t("missing RELEASE marker; reinstall with scripts/install-all-runtimes.sh"))
     host_plugin_drift = _host_plugin_version_drift()
     if host_plugin_drift:
         checks["host_plugin_version_drift"] = host_plugin_drift
         for row in host_plugin_drift:
             checks["actions"].append(
-                f"{row['host']} still records this plugin as {row['recordedVersion']} "
-                f"while the installed files are {row['installedVersion']}; "
-                f"run `{row['remediation']}`"
+                t(
+                    "{host} still records this plugin as {recorded} while the installed files are "
+                    "{installed}; run `{command}`",
+                    host=row["host"],
+                    recorded=row["recordedVersion"],
+                    installed=row["installedVersion"],
+                    command=row["remediation"],
+                )
             )
     checks["status"] = "warn" if checks["actions"] else "ok"
     return checks

@@ -1,0 +1,30 @@
+{
+  "language": "ru",
+  "domain": "one_pack",
+  "phrases": {
+    "Pack, check, import and purge the personal agent's memory (Agentlas 2.0 O-M2); one JSON line per call": "Упаковать, проверить, импортировать и очистить память личного агента (Agentlas 2.0 O-M2); одна строка JSON на вызов",
+    "a JSON array of ids": "JSON-массив ID",
+    "a JSON array of ids that are NOT deleted (the lines the receiver refused)": "JSON-массив ID, которые НЕ удаляются (строки, которые отклонил приёмник)",
+    "also write the list of ids the bundle holds, for a later purge": "дополнительно записать список ID, которые содержит бандл, для последующей очистки",
+    "another engine copy to count (the desktop's bundled engine)": "другая копия движка для подсчёта (движок, встроенный в настольное приложение)",
+    "another engine copy to count (the desktop's bundled engine); give the same ones as to import": "другая копия движка для подсчёта (движок, встроенный в настольное приложение); указывать те же, что и для import",
+    "another engine copy to count (the desktop's bundled engine); give the same ones as to import: the answer then says what import would refuse before it writes": "другая копия движка для подсчёта (движок, встроенный в настольное приложение); указывать те же, что и для import: тогда ответ сообщит, что import отклонит до записи",
+    "carry no forget stamp (the old-record road, where the receiver must not blank its own lines)": "не переносить штамп забывания (путь старых записей, где приёмник не должен обнулять свои строки)",
+    "delete the listed Personal rows from this computer's store": "удалить перечисленные строки Personal из хранилища этого компьютера",
+    "leave the embeddings out when the bundle is larger than this": "не включать эмбеддинги, когда бандл больше этого",
+    "merge a bundle into this computer's store": "объединить бандл с хранилищем этого компьютера",
+    "the exact number of Personal lines the owner agreed to blank, when it is over the limit": "точное число строк Personal, которые владелец согласился обнулить, если оно превышает предел",
+    "the file export will write: also answer whether its folder can take it (outWritable, outFreeBytes, outRoom); nothing is made": "файл, который запишет export: дополнительно ответить, поместится ли он в его папку (outWritable, outFreeBytes, outRoom); ничего не создаётся",
+    "the import will take no stamp (old-record road): wouldBlank is 0": "import не примет ни одного штампа (путь старых записей): wouldBlank равен 0",
+    "the largest bundle file to open (default: 8 MiB + 64 KiB; at most 100 MiB + 64 KiB); give the number the sender packed under": "наибольший открываемый файл бандла (по умолчанию: 8 MiB + 64 KiB; не более 100 MiB + 64 KiB); указывать число, под которое упаковывал отправитель",
+    "the largest bundle file to open (default: 8 MiB + 64 KiB; at most 100 MiB + 64 KiB); give the same number as to check": "наибольший открываемый файл бандла (по умолчанию: 8 MiB + 64 KiB; не более 100 MiB + 64 KiB); указывать то же число, что и для check",
+    "the most the bundle file may be (default: the size check's limit); the newest lines are packed up to it and the rest stay on this computer (partial)": "предельный размер файла бандла (по умолчанию: предел проверки размера); до него упаковываются самые новые строки, а остальные остаются на этом компьютере (partial)",
+    "the old-record road, for a sender that is not the approved home: take no forget stamp (blank no line of this computer) and no confidence or sensitivity from the bundle; a move does not pass it": "путь старых записей, для отправителя, который не является утверждённым домом: не принимать штамп забывания (не обнулять ни одной строки этого компьютера) и не брать из бандла уверенности или чувствительности; при перемещении он не передаётся",
+    "the room the bundle file has (default: the size check's limit)": "доступное место для файла бандла (по умолчанию: предел проверки размера)",
+    "the room the import needs (the bundle's size is a fair number): the answer then says the free bytes and refuses a disk that has less": "требуемое для import место (размер бандла — подходящее число): тогда ответ сообщит свободные байты и отклонит диск, где их меньше",
+    "what export (with the same arguments) would pack and how large the bundle file would be, without writing anything": "что упаковал бы export (с теми же аргументами) и каким был бы размер файла бандла, ничего не записывая",
+    "whether a bundle can be imported; also how many of this computer's Personal lines its stamps would blank": "можно ли импортировать бандл; а также сколько строк Personal этого компьютера обнулят его штампы",
+    "whether this computer can take an import, asked before a move starts and without a bundle (read only): engine copies, owner, store, original-wording table": "может ли этот компьютер принять импорт, запрашивается до начала перемещения и без бандла (только чтение): копии движка, владелец, хранилище, таблица исходных формулировок",
+    "write the Personal bundle (a SQLite file); the sender's store is only read": "записать бандл Personal (файл SQLite); хранилище отправителя только читается"
+  }
+}

@@ -7,38 +7,54 @@ from typing import Any
 
 from .runtime import CareerGraphRuntime, RuntimeConfig
 
+try:
+    from agentlas_cloud.i18n import add_language_argument, prepare_argv, t
+except ModuleNotFoundError:  # this package also runs without the engine
+    def t(phrase: str, /, **params: object) -> str:
+        return phrase
+
+    def prepare_argv(argv):
+        import sys
+
+        return list(sys.argv[1:] if argv is None else argv)
+
+    def add_language_argument(parser) -> None:
+        return None
+
 
 def main(argv: list[str] | None = None) -> int:
+    argv = prepare_argv(argv)
     normalized_argv, common = normalize_common_args(argv)
     parser = argparse.ArgumentParser(
         prog="career-graph",
-        description="Agentlas Career Graph: rebuildable index over local Markdown/JSONL ledgers",
+        description=t("Agentlas Career Graph: rebuildable index over local Markdown/JSONL ledgers"),
     )
+    add_language_argument(parser)
     parser.add_argument("--project", default=common["project"], help=argparse.SUPPRESS)
     parser.add_argument("--db", default=common["db"], help=argparse.SUPPRESS)
     parser.add_argument("--include-networking-home", action="store_true", default=common["include_networking_home"], help=argparse.SUPPRESS)
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("status", help="Show graph files, source counts, and freshness")
+    sub.add_parser("status", help=t("Show graph files, source counts, and freshness"))
 
-    ingest = sub.add_parser("ingest", help="Rebuild the derived Career Graph index from canonical ledgers")
+    ingest = sub.add_parser("ingest", help=t("Rebuild the derived Career Graph index from canonical ledgers"))
     ingest.add_argument(
         "--incremental",
         action="store_true",
-        help="Reparse only new or checksum-changed sources and prune deleted projections",
+        help=t("Reparse only new or checksum-changed sources and prune deleted projections"),
     )
 
-    query = sub.add_parser("query", help="Search graph nodes and return source refs the agent should inspect")
+    query = sub.add_parser("query", help=t("Search graph nodes and return source refs the agent should inspect"))
     query.add_argument("text")
     query.add_argument("--limit", type=int, default=8)
 
-    trace = sub.add_parser("trace", help="Show a node/edge with source provenance")
+    trace = sub.add_parser("trace", help=t("Show a node/edge with source provenance"))
     trace.add_argument("id")
 
-    public_card = sub.add_parser("public-card", help="Emit a redacted Hub-safe Career Graph summary")
-    public_card.add_argument("--write", action="store_true", help="Write .agentlas/public-career-card.json")
+    public_card = sub.add_parser("public-card", help=t("Emit a redacted Hub-safe Career Graph summary"))
+    public_card.add_argument("--write", action="store_true", help=t("Write .agentlas/public-career-card.json"))
 
-    sub.add_parser("verify", help="Fail when the graph is missing, empty, or stale")
+    sub.add_parser("verify", help=t("Fail when the graph is missing, empty, or stale"))
 
     args = parser.parse_args(normalized_argv)
     runtime = CareerGraphRuntime(
@@ -75,7 +91,7 @@ def main(argv: list[str] | None = None) -> int:
         result = runtime.verify()
         emit(result)
         return 0 if result["verify_status"] == "pass" else 1
-    parser.error("unhandled command")
+    parser.error(t("unhandled command"))
     return 2
 
 

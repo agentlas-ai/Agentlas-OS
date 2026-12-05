@@ -102,6 +102,22 @@ The package check also runs on its own:
 ~/.agentlas/os-bin/agentlas-os contract verify ./my-agent --mode single   # lists every unfilled hole
 ```
 
+## Languages
+
+Every line the runtime prints belongs to a phrase catalog, not to the source:
+`agentlas_cloud/locales/<language>/`. English, Korean and Russian ship today.
+
+```bash
+AGENTLAS_LANG=ru ~/.agentlas/os-bin/agentlas-os --help
+~/.agentlas/os-bin/agentlas-os --lang ko doctor
+```
+
+A language is one directory of JSON phrase files. Copy `agentlas_cloud/locales/ru/`,
+translate the values, keep the keys, then run `python3 -m agentlas_cloud.i18n audit` to list
+what is still missing. An untranslated phrase falls back to English, so a partial language
+never breaks a command, and machine-readable output (JSON, status codes, file paths) is never
+translated.
+
 ## Rather not use a terminal? Use the apps
 
 Agentlas Desktop gives your agents a workspace: projects, team runs you can follow

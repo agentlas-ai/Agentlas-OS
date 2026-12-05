@@ -31,6 +31,7 @@ import urllib.request
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Mapping
 from .windows_console import no_console_window
+from .i18n import plural, t
 
 _O_BINARY = getattr(os, "O_BINARY", 0)  # Windows: os.open() fds are text mode without it
 
@@ -489,7 +490,7 @@ def maybe_print_update_notice(root: Path | None = None) -> None:
     except Exception:
         return
     if current and _release_status(current, engine_tag) == "update_available":
-        print(f"Standalone update available: {engine_tag} (current {current}). Run: hephaestus hep-update", file=sys.stderr)
+        print(t("Standalone update available: {tag} (current {current}). Run: hephaestus hep-update", tag=engine_tag, current=current), file=sys.stderr)
 
 
 def _post_activation_state(target: Path, release_tag: str, model_path: Path) -> dict[str, Any]:
@@ -2003,7 +2004,7 @@ def _prune_runtime_homes(runtime_root: Path) -> None:
     holders = _runtime_holder_text()
     if os.name != "nt" and holders is None:
         # 실행 중인 프로세스를 확인할 수 없다(ps·lsof 없음/실패) — 이번에는 아무것도 지우지 않는다.
-        print(f"agentlas: runtime prune skipped: {_holder_skip_reason or 'process list unavailable'}", file=sys.stderr)
+        print(t("agentlas: runtime prune skipped: {reason}", reason=_holder_skip_reason or t("process list unavailable")), file=sys.stderr)
         return
     current_release = _runtime_release(active) if active is not None else ""
     current_key = _release_key(current_release) if active is not None else None
@@ -2061,7 +2062,7 @@ def _prune_runtime_homes(runtime_root: Path) -> None:
                 pass
     if removed:
         _drop_orphan_generation_receipts(runtime_root)
-        print(f"agentlas: pruned {removed} old runtime generation(s) from {runtime_root}", file=sys.stderr)
+        print(plural(removed, "agentlas: pruned {count} old runtime generation(s) from {root}", root=runtime_root), file=sys.stderr)
 
 
 def _point_current_at(target: Path) -> dict[str, str]:

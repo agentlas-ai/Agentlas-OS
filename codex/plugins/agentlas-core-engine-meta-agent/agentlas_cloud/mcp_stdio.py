@@ -98,6 +98,7 @@ def _claim_first_contact(project_dir: str) -> bool:
     _FIRST_CONTACT_ROOTS.add(key)
     return True
 from .model_policy import MODEL_ALLOCATION_POLICY_ENV, _host_model_allocation_policy
+from .i18n import t
 WORKFORCE_PROTOCOL_VERSION = "2026-08-21.1"
 
 
@@ -4161,7 +4162,7 @@ def serve(stdin=None, stdout=None) -> int:
                     try:
                         response = _handle(message)
                     except Exception as exc:
-                        print(f"hephaestus mcp: internal error: {type(exc).__name__}", file=sys.stderr, flush=True)
+                        print(t("hephaestus mcp: internal error: {kind}", kind=type(exc).__name__), file=sys.stderr, flush=True)
                         response = _error(message["id"], -32603, "internal error") if message.get("id") is not None else None
             if response is not None:
                 if isinstance(message, dict) and message.get("method") == "tools/list" and isinstance(response.get("result"), dict):

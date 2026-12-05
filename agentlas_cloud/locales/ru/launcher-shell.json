@@ -1,0 +1,19 @@
+{
+  "domain": "launcher-shell",
+  "language": "ru",
+  "phrases": {
+    "  hephaestus upload <agent-folder> --visibility marketplace    # Agentlas Hub": "  hephaestus upload <agent-folder> --visibility marketplace    # Agentlas Hub",
+    "  hephaestus upload <agent-folder> --visibility private-link   # Cloud": "  hephaestus upload <agent-folder> --visibility private-link   # Cloud",
+    "%s: '%s' is not a hephaestus command.": "%s: «%s» — не команда hephaestus.",
+    "%s: release metadata is missing.": "%s: отсутствуют метаданные релиза.",
+    "%s: unknown runtime command: %s": "%s: неизвестная команда рантайма: %s",
+    "Contradictory upload destinations: both %s and %s were requested.": "Противоречивые адресаты загрузки: указаны и %s, и %s.",
+    "Missing value for %s.": "Не указано значение для %s.",
+    "Missing value for --visibility. Use private-link or marketplace.": "Не указано значение для --visibility. Допустимо private-link или marketplace.",
+    "No upload performed. Choose Cloud or Agentlas Hub in the chat, then run one explicit command:": "Загрузка не выполнена. Выбери Cloud или Agentlas Hub в чате и запусти одну явную команду:",
+    "See: %s --help  ·  to route it as a request: %s \"%s …\"": "Смотри: %s --help  ·  как запрос: %s \"%s …\"",
+    "Select 1 or 2: ": "Выбери 1 или 2: ",
+    "Unknown upload visibility: %s. Use private-link or marketplace.": "Неизвестное значение --visibility: %s. Допустимо private-link или marketplace.",
+    "Upload cancelled. Choose 1 for Cloud or 2 for Agentlas Hub.": "Загрузка отменена. Выбери 1 для Cloud или 2 для Agentlas Hub."
+  }
+}

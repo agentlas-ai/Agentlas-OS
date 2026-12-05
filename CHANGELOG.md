@@ -3,6 +3,10 @@
 > Entries describe behavior at each release. For current standalone defaults and retired commands, see [README.md](README.md).
 
 
+## Unreleased
+
+- Every line the runtime prints now comes from a phrase catalog under `agentlas_cloud/locales/<language>/` instead of a literal in the code. English, Korean and Russian ship complete; `--lang <code>` and `AGENTLAS_LANG` select one, and `bin/hephaestus`, `bin/agentlas-one` and every command help screen follow the same catalog. An untranslated phrase falls back to English, so adding a language means adding a directory, and `python3 -m agentlas_cloud.i18n audit` reports what a language still misses. The ontology dashboard (`ontology --gui`) is localized the same way, including its `<html lang>` attribute. Machine-readable output (JSON, status codes, file paths) is never translated.
+
 ## 1.2.102 — 2026-12-04
 
 - Agentlas Terminal is discontinued. The engine no longer lists it as a product host, no longer generates the `bin/<slug>` adapter that ran the discontinued `agentlas run`, and the installed commands no longer mention it. Command rows of the retired runtime in already published packages are still read and skipped, so those packages keep loading. Use Agentlas Desktop: https://agentlas.cloud/desktop
