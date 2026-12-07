@@ -211,7 +211,7 @@
       ],
       "accessPath": "subscription-cli",
       "binary": "kimi",
-      "configDir": "~/.kimi",
+      "configDir": "~/.kimi-code",
       "entrypoint": null,
       "hooks": {
         "shape": "none"
