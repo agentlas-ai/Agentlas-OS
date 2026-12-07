@@ -22,6 +22,7 @@ from .memory_hosts import HOST_CHOICES, host_spec
 from .memory_recall import HOOK_MEMORY_LAYER_BYTES
 from .project_identity import canonical_spelling
 from .safe_launch import module_command
+from .i18n import t
 
 
 CAPSULE_VERSION = "1"
@@ -870,7 +871,7 @@ def build_capsule(
                 break
             except Exception as error:
                 if read_only and os.environ.get("AGENTLAS_MEMORY_HOOK_DEBUG") == "1":
-                    print(f"agentlas-memory-hook: project recall skipped: {type(error).__name__}: {error}", file=sys.stderr)
+                    print(t("agentlas-memory-hook: project recall skipped: {kind}: {message}", kind=type(error).__name__, message=error), file=sys.stderr)
     agent_result: dict[str, Any] | None = None
     projection = _trusted_agent_projection(project_root) if project_root is not None and historical_owner_allowed else None
     if projection is not None:
@@ -1953,7 +1954,7 @@ def _maybe_full_ingest(root: Path, *, migration_pending: bool) -> None:
             record_migration_failure(root, "spawn_failed: detached ingest process could not start")
     except Exception as exc:
         if os.environ.get("AGENTLAS_MEMORY_HOOK_DEBUG") == "1":
-            print(f"agentlas-memory-hook: full-ingest: {type(exc).__name__}: {exc}", file=sys.stderr)
+            print(t("agentlas-memory-hook: full-ingest: {kind}: {message}", kind=type(exc).__name__, message=exc), file=sys.stderr)
         return
 
 
@@ -2080,7 +2081,7 @@ def main(argv: list[str] | None = None) -> int:
         output = _format_output(args.host, event, capsule, workspace)
     except Exception as exc:  # fail-open in every host runtime
         if os.environ.get("AGENTLAS_MEMORY_HOOK_DEBUG") == "1":
-            print(f"agentlas-memory-hook: {type(exc).__name__}: {exc}", file=sys.stderr)
+            print(t("agentlas-memory-hook: {kind}: {message}", kind=type(exc).__name__, message=exc), file=sys.stderr)
         output = _empty_output(args.host)
     if output:
         sys.stdout.write(output + "\n")

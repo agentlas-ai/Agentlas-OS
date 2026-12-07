@@ -55,6 +55,34 @@ _one_resolve_python() {
   printf '%s' "python3"
 }
 PY="$(_one_resolve_python)"
+
+# Everything a person reads comes from agentlas_cloud/locales/<language>/launcher.json,
+# never from a literal in this file. AGENTLAS_LANG (or --lang) chooses the language.
+msg() {
+  PYTHONUTF8=1 PYTHONIOENCODING=utf-8 "$PY" - "$_one_root" "$1" <<'PYEOF'
+import sys
+sys.path.insert(0, sys.argv[1])
+try:
+    from agentlas_cloud.i18n import t
+except Exception:
+    print(sys.argv[2])
+    raise SystemExit(0)
+print(t(sys.argv[2]))
+PYEOF
+}
+
+if [ "${AGENTLAS_LANG+set}" != set ]; then
+  _one_args=()
+  while [ $# -gt 0 ]; do
+    case "${1:-}" in
+      --lang) [ $# -ge 2 ] && export AGENTLAS_LANG="$2" && shift; shift ;;
+      --lang=*) export AGENTLAS_LANG="${1#--lang=}"; shift ;;
+      *) _one_args+=("$1"); shift ;;
+    esac
+  done
+  if [ ${#_one_args[@]} -gt 0 ]; then set -- "${_one_args[@]}"; else set --; fi
+  unset _one_args
+fi
 # The Stop hook runs in whatever project the host is in: the current directory
 # must not be able to supply agentlas_cloud (or a standard-library module).
 # Same text as AGENTLAS_SAFE_RUNPY in agentlas-python-cache-boundary (tested).
@@ -78,6 +106,14 @@ _one_scrub_pythonpath() {
   done
   if [ -n "$out" ]; then export PYTHONPATH="$out"; else unset PYTHONPATH; fi
 }
+
+# An unknown command is a usage error in every mode: say so, in the reader's
+# language, instead of asking the standalone runtime about an operation it does
+# not implement. Known commands keep their existing routing below.
+case "${1:-status}" in
+  install|on|off|uninstall|name|status|memory|seed|remember|curate|chips|promote|reject|coverage|orch|statusline|stop-hook|hook|--lang|--lang=*) ;;
+  *) printf '%s\n' "$(msg 'Usage: agentlas-one {install|on [name]|off|uninstall [--purge]|name <name>|status [--runtimes|--drift]|memory|remember <text>|curate|seed|coverage|orch [role=value...]}')" >&2; exit 1 ;;
+esac
 
 # Standalone One owns only its private preference. Legacy host wiring remains
 # reachable solely through a positively identified Desktop host.
@@ -133,7 +169,7 @@ state_write() {
   # 상태 파일은 켜짐이 됐고(이름 변경 경로가 이 함수를 부른다), 기억 훅은 모든 프롬프트에
   # 개인 기억을 주입하면서 화면에는 "One 은 여전히 꺼져 있습니다"라고 출력했다.
   # 저장은 실제 상태를 쓴다.
-  mkdir -p "$ONE_DIR" || die "Cannot create the One directory: $ONE_DIR"
+  mkdir -p "$ONE_DIR" || die "$(printf "$(msg 'Cannot create the One directory: %s')" "$ONE_DIR")"
   ONE_NAME="$1" ONE_ON="${2:-}" "$PY" - "$STATE_FILE" <<'PYEOF'
 import json, os, sys, time
 path = sys.argv[1]
@@ -370,7 +406,12 @@ cmd_statusline() {
 
   local drift; drift="$(drift_summary)"
   ONE_PAYLOAD="$payload" ONE_NAME="$name" ONE_SINCE="$since" ONE_DRIFT_LINE="$drift" \
-  ONE_ORCH_FILE="$ORCH_FILE" "$PY" <<'PYEOF'
+  ONE_ORCH_FILE="$ORCH_FILE" AGENTLAS_OS_ROOT="$_one_root" "$PY" <<'PYEOF'
+import os, sys; sys.path.insert(0, os.environ.get("AGENTLAS_OS_ROOT", ""))
+try:
+    from agentlas_cloud.i18n import t
+except Exception:
+    def t(text, **kw): return text
 import json, os, sys, time
 
 payload = os.environ.get("ONE_PAYLOAD", "")
@@ -395,7 +436,7 @@ if since:
         started = time.mktime(time.strptime(since, "%Y-%m-%dT%H:%M:%SZ"))
         days = int((time.mktime(time.gmtime()) - started) // 86400)
         if days >= 1:
-            parts.append("\033[2menabled for %d days\033[0m" % days)
+            parts.append("\033[2m%s\033[0m" % t("enabled for {days} days").format(days=days))
     except Exception:
         pass
 
@@ -413,13 +454,15 @@ if isinstance(policy, dict) and policy:
         return scope.get("pinnedModelId") or scope.get("maxTier") or ""
     orch, worker = _label("orchestrator"), _label("worker")
     if orch or worker:
-        parts.append("\033[36m⚙ %s→%s\033[0m" % (orch or "auto", worker or "auto"))
+        parts.append("\033[36m⚙ %s→%s\033[0m" % (orch or t("auto"), worker or t("auto")))
 
 drift = os.environ.get("ONE_DRIFT_LINE", "").strip()
-if drift.startswith("runtime drift "):
+drift_marker = t("runtime drift")
+if drift.startswith(drift_marker):
     # e.g. "runtime drift 2 (version 1, health 1) — …" → "⚠ drift 2"
-    count = drift.split()[2] if len(drift.split()) > 2 else "?"
-    parts.append("\033[33m⚠ drift %s\033[0m" % count)
+    rest = drift[len(drift_marker):].split()
+    count = rest[0] if rest else "?"
+    parts.append("\033[33m⚠ %s\033[0m" % t("drift {count}").format(count=count))
 
 sys.stdout.write(" \033[2m·\033[0m ".join(parts))
 PYEOF
@@ -440,7 +483,12 @@ ORCH_FILE="$ONE_DIR/model-policy.json"
 
 cmd_orch() {
   mkdir -p "$ONE_DIR"
-  ORCH_FILE="$ORCH_FILE" "$PY" - "$@" <<'PYEOF'
+  ORCH_FILE="$ORCH_FILE" AGENTLAS_OS_ROOT="$_one_root" "$PY" - "$@" <<'PYEOF'
+import os, sys; sys.path.insert(0, os.environ.get("AGENTLAS_OS_ROOT", ""))
+try:
+    from agentlas_cloud.i18n import t
+except Exception:
+    def t(text, **kw): return text
 import json, os, sys
 
 path = os.environ["ORCH_FILE"]
@@ -454,33 +502,33 @@ def load():
     except FileNotFoundError:
         return {}
     except (OSError, UnicodeError):
-        raise SystemExit("model policy could not be read; existing policy was not changed") from None
+        raise SystemExit(t("model policy could not be read; existing policy was not changed")) from None
     # Match the policy reader's established empty-file semantics.
     if not raw.strip():
         return {}
     try:
         data = json.loads(raw)
     except (ValueError, TypeError):
-        raise SystemExit("model policy is invalid; existing policy was not changed") from None
+        raise SystemExit(t("model policy is invalid; existing policy was not changed")) from None
     if not isinstance(data, dict):
-        raise SystemExit("model policy must be an object; existing policy was not changed")
+        raise SystemExit(t("model policy must be an object; existing policy was not changed"))
     return data
 
 def show(policy):
     if not policy:
-        print("no model policy set — every role runs on the host's active model")
-        print('set one with:  agentlas-one orch orchestrator=frontier worker=economy worker.effort=high')
+        print(t("no model policy set — every role runs on the host's active model"))
+        print(t("set one with:  agentlas-one orch orchestrator=frontier worker=economy worker.effort=high"))
         return
     for role in ROLES:
         scope = policy.get(role) or {}
         if not scope:
-            print(f"{role:14} (inherits)")
+            print(f"{role:14} " + t("(inherits)"))
             continue
         bits = []
         if scope.get("pinnedModelId"): bits.append(f"model={scope['pinnedModelId']}")
         if scope.get("maxTier"): bits.append(f"maxTier={scope['maxTier']}")
         if scope.get("maxEffort"): bits.append(f"maxEffort={scope['maxEffort']}")
-        print(f"{role:14} {' '.join(bits) or '(inherits)'}")
+        print(f"{role:14} " + (' '.join(bits) or t("(inherits)")))
 
 args = sys.argv[1:]
 # Clearing remains possible even when the policy cannot be parsed.
@@ -489,7 +537,7 @@ if args and args[0] in ("clear", "reset"):
         os.remove(path)
     except FileNotFoundError:
         pass
-    print("model policy cleared")
+    print(t("model policy cleared"))
     raise SystemExit(0)
 
 policy = load()
@@ -506,27 +554,27 @@ if not args or args[0] in ("show", "status"):
 EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
 for arg in args:
     if "=" not in arg:
-        raise SystemExit(f"expected role=value, got: {arg}")
+        raise SystemExit(t("expected role=value, got: {arg}").format(arg=arg))
     role, _, value = arg.partition("=")
     role, value = role.strip().lower(), value.strip()
     if role.endswith(".effort"):
         role = role[: -len(".effort")]
         if role not in ROLES:
-            raise SystemExit(f"unknown role: {role} (use {' or '.join(ROLES)})")
+            raise SystemExit(t("unknown role: {role} (use {roles})").format(role=role, roles=" or ".join(ROLES)))
         scope = dict(policy.get(role) or {})
         if not value:
             scope.pop("maxEffort", None)
         elif value.lower() in EFFORTS:
             scope["maxEffort"] = value.lower()
         else:
-            raise SystemExit(f"unknown effort: {value} (use {', '.join(EFFORTS)})")
+            raise SystemExit(t("unknown effort: {value} (use {efforts})").format(value=value, efforts=", ".join(EFFORTS)))
         if scope:
             policy[role] = scope
         else:
             policy.pop(role, None)
         continue
     if role not in ROLES:
-        raise SystemExit(f"unknown role: {role} (use {' or '.join(ROLES)})")
+        raise SystemExit(t("unknown role: {role} (use {roles})").format(role=role, roles=" or ".join(ROLES)))
     if not value:
         policy.pop(role, None)
         continue
@@ -544,8 +592,8 @@ for arg in args:
         looks_like_model = ("/" in value) or ("-" in value) or ("." in value) or len(value) > 24
         if not looks_like_model:
             raise SystemExit(
-                f"unknown tier: {value} (use {' or '.join(TIERS)}); "
-                f"to pin an exact model instead, give its full id, e.g. anthropic/opus"
+                t("unknown tier: {value} (use {tiers}); to pin an exact model instead, give its full id, e.g. anthropic/opus")
+                .format(value=value, tiers=" or ".join(TIERS))
             )
         scope["pinnedModelId"] = value
         scope.pop("maxTier", None)
@@ -580,7 +628,12 @@ install_claude_stop_hook() {
   mkdir -p "$(dirname "$SETTINGS")"
   [ -f "$SETTINGS" ] || printf '{}\n' > "$SETTINGS"
   one_backup_file "$SETTINGS"
-  ONE_STOP="$(install_target_bin) stop-hook claude" "$PY" - "$SETTINGS" <<'PYEOF'
+  ONE_STOP="$(install_target_bin) stop-hook claude" AGENTLAS_OS_ROOT="$_one_root" "$PY" - "$SETTINGS" <<'PYEOF'
+import os, sys; sys.path.insert(0, os.environ.get("AGENTLAS_OS_ROOT", ""))
+try:
+    from agentlas_cloud.i18n import t
+except Exception:
+    def t(text, **kw): return text
 import json, os, sys
 path = sys.argv[1]
 try:
@@ -589,15 +642,15 @@ try:
 except Exception:
     settings = {}
 if not isinstance(settings, dict):
-    raise SystemExit("settings.json is not an object; manual review is required")
+    raise SystemExit(t("settings.json is not an object; manual review is required"))
 
 # Upsert only the Agentlas One Stop checkpoint; preserve unrelated hooks.
 hooks = settings.setdefault("hooks", {})
 if not isinstance(hooks, dict):
-    raise SystemExit("settings.json hooks is not an object; manual review is required")
+    raise SystemExit(t("settings.json hooks is not an object; manual review is required"))
 stop_groups = hooks.setdefault("Stop", [])
 if not isinstance(stop_groups, list):
-    raise SystemExit("settings.json hooks.Stop is not an array; manual review is required")
+    raise SystemExit(t("settings.json hooks.Stop is not an array; manual review is required"))
 entry = {"type": "command", "command": os.environ["ONE_STOP"], "timeout": 10}
 for group in stop_groups:
     if not isinstance(group, dict):
@@ -671,7 +724,7 @@ self_heal_entrypoints() {
       block_install_one "$name" "$target" && repaired=$((repaired + 1))
     fi
   done < <(runtime_entrypoints)
-  [ "$repaired" -gt 0 ] && printf 'Repaired the One directive in %d entry file(s).\n' "$repaired"
+  [ "$repaired" -gt 0 ] && printf "$(msg 'Repaired the One directive in %d entry file(s).')\n" "$repaired"
   return 0
 }
 
@@ -847,10 +900,15 @@ install_target_bin() {
 
 cmd_install() {
   # The checkpoint is armed first so a refused status line cannot suppress it.
-  install_claude_stop_hook && printf 'Non-blocking memory checkpoint Stop hook configured.\n'
+  install_claude_stop_hook && printf '%s\n' "$(msg 'Non-blocking memory checkpoint Stop hook configured.')"
   install_codex_stop_hook
   one_backup_file "$SETTINGS"
-  ONE_CMD="$(install_target_bin) statusline" "$PY" - "$SETTINGS" <<'PYEOF'
+  ONE_CMD="$(install_target_bin) statusline" AGENTLAS_OS_ROOT="$_one_root" "$PY" - "$SETTINGS" <<'PYEOF'
+import os, sys; sys.path.insert(0, os.environ.get("AGENTLAS_OS_ROOT", ""))
+try:
+    from agentlas_cloud.i18n import t
+except Exception:
+    def t(text, **kw): return text
 import json, os, sys
 path = sys.argv[1]
 try:
@@ -859,10 +917,10 @@ try:
 except Exception:
     settings = {}
 if not isinstance(settings, dict):
-    raise SystemExit("settings.json is not an object; manual review is required")
+    raise SystemExit(t("settings.json is not an object; manual review is required"))
 existing = settings.get("statusLine")
 if isinstance(existing, dict) and existing.get("command") and "agentlas-one" not in existing.get("command", ""):
-    sys.stderr.write("Another statusLine is already configured and was not overwritten:\n  %s\n" % existing.get("command"))
+    sys.stderr.write(t("Another statusLine is already configured and was not overwritten:") + "\n  %s\n" % existing.get("command"))
     raise SystemExit(3)
 settings["statusLine"] = {"type": "command", "command": os.environ["ONE_CMD"], "padding": 0}
 tmp = path + ".tmp"
@@ -872,7 +930,7 @@ with open(tmp, "w", encoding="utf-8") as fh:
 os.replace(tmp, path)
 PYEOF
   local rc=$?
-  [ $rc -eq 0 ] && printf 'Status line configured -> %s\n' "$SETTINGS"
+  [ $rc -eq 0 ] && printf "$(msg 'Status line configured -> %s')\n" "$SETTINGS"
   # Self-heal after wiring: drops a now-duplicate Stop entry and repoints stale
   # checkout paths. Installing must leave a machine consistent, not just wired.
   self_heal_claude_settings >/dev/null 2>&1 || true
@@ -893,16 +951,21 @@ install_codex_stop_hook() {
 # is needed. Only replace our own entry and leave every other handler in place.
 install_cursor_stop_hook() {
   local hooks="${AGENTLAS_ONE_CURSOR_HOOKS:-$HOME/.cursor/hooks.json}"
-  [ -f "$hooks" ] || { printf 'No Cursor hooks file; skipped (%s)\n' "$hooks"; return 0; }
+  [ -f "$hooks" ] || { printf "$(msg 'No Cursor hooks file; skipped (%s)')\n" "$hooks"; return 0; }
   one_backup_file "$hooks"
-  ONE_STOP="$(install_target_bin) stop-hook cursor" "$PY" - "$hooks" <<'PYEOF'
+  ONE_STOP="$(install_target_bin) stop-hook cursor" AGENTLAS_OS_ROOT="$_one_root" "$PY" - "$hooks" <<'PYEOF'
+import os, sys; sys.path.insert(0, os.environ.get("AGENTLAS_OS_ROOT", ""))
+try:
+    from agentlas_cloud.i18n import t
+except Exception:
+    def t(text, **kw): return text
 import json, os, sys
 path = sys.argv[1]
 try:
     with open(path, encoding="utf-8") as fh:
         data = json.load(fh)
 except Exception as exc:
-    sys.stderr.write("Could not read Cursor hooks.json: %s\n" % exc)
+    sys.stderr.write(t("Could not read Cursor hooks.json: {error}").format(error=exc) + "\n")
     raise SystemExit(0)              # Preserve an unreadable user-owned file.
 if not isinstance(data, dict):
     raise SystemExit(0)
@@ -922,7 +985,7 @@ with open(tmp, "w", encoding="utf-8") as fh:
     json.dump(data, fh, ensure_ascii=False, indent=2)
     fh.write("\n")
 os.replace(tmp, path)
-print("Cursor stop hook configured -> %s" % path)
+print(t("Cursor stop hook configured -> {path}").format(path=path))
 PYEOF
 }
 
@@ -930,16 +993,21 @@ PYEOF
 # Stop is a flat handler array without Claude-style matcher and hooks wrappers.
 install_agy_stop_hook() {
   local hooks="${AGENTLAS_ONE_AGY_HOOKS:-$HOME/.gemini/config/hooks.json}"
-  [ -f "$hooks" ] || { printf 'No agy hooks file; skipped (%s)\n' "$hooks"; return 0; }
+  [ -f "$hooks" ] || { printf "$(msg 'No agy hooks file; skipped (%s)')\n" "$hooks"; return 0; }
   one_backup_file "$hooks"
-  ONE_STOP="$(install_target_bin) stop-hook agy" "$PY" - "$hooks" <<'PYEOF'
+  ONE_STOP="$(install_target_bin) stop-hook agy" AGENTLAS_OS_ROOT="$_one_root" "$PY" - "$hooks" <<'PYEOF'
+import os, sys; sys.path.insert(0, os.environ.get("AGENTLAS_OS_ROOT", ""))
+try:
+    from agentlas_cloud.i18n import t
+except Exception:
+    def t(text, **kw): return text
 import json, os, sys
 path = sys.argv[1]
 try:
     with open(path, encoding="utf-8") as fh:
         data = json.load(fh)
 except Exception as exc:
-    sys.stderr.write("Could not read agy hooks.json: %s\n" % exc)
+    sys.stderr.write(t("Could not read agy hooks.json: {error}").format(error=exc) + "\n")
     raise SystemExit(0)              # Preserve an unreadable user-owned file.
 if not isinstance(data, dict):
     raise SystemExit(0)
@@ -953,24 +1021,29 @@ with open(tmp, "w", encoding="utf-8") as fh:
     json.dump(data, fh, ensure_ascii=False, indent=2)
     fh.write("\n")
 os.replace(tmp, path)
-print("agy Stop hook configured -> %s" % path)
+print(t("agy Stop hook configured -> {path}").format(path=path))
 PYEOF
 }
 
 # $1=host name, $2=settings file, $3=whether a missing hooks key may be created
 install_json_stop_hook() {
   local host="$1" hooks="$2" create_missing="$3"
-  [ -f "$hooks" ] || { printf 'No %s hooks file; skipped (%s)\n' "$host" "$hooks"; return 0; }
+  [ -f "$hooks" ] || { printf "$(msg 'No %s hooks file; skipped (%s)')\n" "$host" "$hooks"; return 0; }
   one_backup_file "$hooks"
   ONE_STOP="$(install_target_bin) stop-hook $host" ONE_HOST="$host" ONE_CREATE="$create_missing" \
-    "$PY" - "$hooks" <<'PYEOF'
+    AGENTLAS_OS_ROOT="$_one_root" "$PY" - "$hooks" <<'PYEOF'
+import os, sys; sys.path.insert(0, os.environ.get("AGENTLAS_OS_ROOT", ""))
+try:
+    from agentlas_cloud.i18n import t
+except Exception:
+    def t(text, **kw): return text
 import json, os, sys
 path = sys.argv[1]
 try:
     with open(path, encoding="utf-8") as fh:
         data = json.load(fh)
 except Exception as exc:
-    sys.stderr.write("Could not read %s settings: %s\n" % (os.environ["ONE_HOST"], exc))
+    sys.stderr.write(t("Could not read {host} settings: {error}").format(host=os.environ["ONE_HOST"], error=exc) + "\n")
     raise SystemExit(0)          # Preserve an unreadable user-owned file.
 if not isinstance(data, dict):
     raise SystemExit(0)
@@ -1001,7 +1074,7 @@ with open(tmp, "w", encoding="utf-8") as fh:
     json.dump(data, fh, ensure_ascii=False, indent=2)
     fh.write("\n")
 os.replace(tmp, path)
-print("%s Stop hook configured -> %s" % (os.environ["ONE_HOST"], path))
+print(t("{host} Stop hook configured -> {path}").format(host=os.environ["ONE_HOST"], path=path))
 PYEOF
 }
 
@@ -1019,11 +1092,16 @@ cmd_on() {
   block_install "$name"
   # Idempotently seed the same memory structure used by other single agents.
   local seeded; seeded="$(cmd_workspace seed --name "$name" 2>/dev/null \
-    | "$PY" -c 'import json,sys
+    | AGENTLAS_OS_ROOT="$_one_root" "$PY" -c 'import json, os, sys
+sys.path.insert(0, os.environ.get("AGENTLAS_OS_ROOT", ""))
+try:
+    from agentlas_cloud.i18n import t
+except Exception:
+    def t(text, **kw): return text
 try: d=json.load(sys.stdin)
 except Exception: sys.exit(0)
 c=d.get("created") or []
-print(f"created {len(c)}" if c else "already present")' 2>/dev/null)"
+print(t("created {count}").format(count=len(c)) if c else t("already present"))' 2>/dev/null)"
   # Turning One on must also arm the checkpoints. Without them the identity
   # applies but nothing is ever learned, which reads as "One does not work".
   # The status line stays with `install` because it can refuse an existing one.
@@ -1032,11 +1110,11 @@ print(f"created {len(c)}" if c else "already present")' 2>/dev/null)"
   install_hook_packs >/dev/null 2>&1 || true
   self_heal_claude_settings >/dev/null 2>&1 || true
   self_heal_entrypoints >/dev/null 2>&1 || true
-  printf '%s enabled.\n' "$name"
-  printf '  State file : %s\n' "$STATE_FILE"
-  printf '  Directive  : %s (AGENTLAS-ONE block)\n' "$CLAUDE_MD"
-  printf '  Workspace  : %s/.agentlas (%s)\n' "$ONE_DIR" "${seeded:-verification failed}"
-  printf '  Responses will begin with [%s] starting next session.\n' "$name"
+  printf "$(msg '%s enabled.')\n" "$name"
+  printf "$(msg '  State file : %s')\n" "$STATE_FILE"
+  printf "$(msg '  Directive  : %s (AGENTLAS-ONE block)')\n" "$CLAUDE_MD"
+  printf "$(msg '  Workspace  : %s/.agentlas (%s)')\n" "$ONE_DIR" "${seeded:-$(msg 'verification failed')}"
+  printf "$(msg '  Responses will begin with [%s] starting next session.')\n" "$name"
 }
 
 cmd_off() {
@@ -1044,7 +1122,7 @@ cmd_off() {
   block_remove
   remove_stop_hooks
   rm -f "$STATE_FILE" "$ONE_DIR/directive.md"
-  printf '%s disabled. Removed the state file, directive block, and checkpoints.\n' "${name:-One}"
+  printf "$(msg '%s disabled. Removed the state file, directive block, and checkpoints.')\n" "${name:-One}"
 }
 
 # Runtimes that load a hook from a directory rather than a settings key. These
@@ -1217,7 +1295,7 @@ cmd_uninstall() {
   for arg in "$@"; do
     case "$arg" in
       --purge) purge=true ;;
-      *) die "Unknown option: $arg (usage: agentlas-one uninstall [--purge])" ;;
+      *) die "$(printf "$(msg 'Unknown option: %s (usage: agentlas-one uninstall [--purge])')" "$arg")" ;;
     esac
   done
   local name; name="$(state_read name One)"
@@ -1243,32 +1321,32 @@ print(count)
   remove_stop_hooks
   remove_statusline
   rm -f "$STATE_FILE" "$ONE_DIR/directive.md"
-  local purged="kept"
+  local purged; purged="$(msg 'kept')"
   if [ "$purge" = true ]; then
     # Refuse to purge anything that is not clearly the One workspace.
     case "$ONE_DIR" in
-      */.agentlas/one|*/one) rm -rf "$ONE_DIR"; purged="deleted" ;;
-      *) purged="refused (unexpected path: $ONE_DIR)" ;;
+      */.agentlas/one|*/one) rm -rf "$ONE_DIR"; purged="$(msg 'deleted')" ;;
+      *) purged="$(printf "$(msg 'refused (unexpected path: %s)')" "$ONE_DIR")" ;;
     esac
   fi
-  printf '%s uninstalled.\n' "${name:-One}"
-  printf '  Backup     : %s (%s files)\n' "$archive" "${archived:-0}"
-  printf '  Removed    : directive blocks, Stop hooks, status line, state file\n'
-  printf '  Workspace  : %s (%s)\n' "$ONE_DIR" "$purged"
-  printf '  Restore    : tar -xzf %s -C /\n' "$archive"
+  printf "$(msg '%s uninstalled.')\n" "${name:-One}"
+  printf "$(msg '  Backup     : %s (%s files)')\n" "$archive" "${archived:-0}"
+  printf '%s\n' "$(msg '  Removed    : directive blocks, Stop hooks, status line, state file')"
+  printf "$(msg '  Workspace  : %s (%s)')\n" "$ONE_DIR" "$purged"
+  printf "$(msg '  Restore    : tar -xzf %s -C /')\n" "$archive"
 }
 
 cmd_name() {
   local name="${1:-}"
-  [ -n "$name" ] || die "Provide a name: agentlas-one name <name>"
+  [ -n "$name" ] || die "$(msg 'Provide a name: agentlas-one name <name>')"
   local on; on="$(state_read on false)"
   # 이름 변경은 켜기가 아니다 — 현재 상태를 그대로 지킨다(PRD §4.15).
   state_write "$name"
   if [ "$on" = "True" ] || [ "$on" = "true" ]; then
     block_install "$name"
-    printf 'Renamed to %s. The change applies next session.\n' "$name"
+    printf "$(msg 'Renamed to %s. The change applies next session.')\n" "$name"
   else
-    printf 'Saved the name %s. One remains disabled; run agentlas-one on.\n' "$name"
+    printf "$(msg 'Saved the name %s. One remains disabled; run agentlas-one on.')\n" "$name"
   fi
 }
 
@@ -1313,7 +1391,7 @@ drift_kick_daily() {
 }
 
 drift_check_now() {
-  local mod; mod="$(drift_py)" || die "Cannot find runtime_drift.py"
+  local mod; mod="$(drift_py)" || die "$(msg 'Cannot find runtime_drift.py')"
   mkdir -p "$ONE_DIR"
   "$PY" "$mod" --write "$DRIFT_REPORT" "$@"
 }
@@ -1321,7 +1399,12 @@ drift_check_now() {
 # One-line summary of the last report ("" when none / clean).
 drift_summary() {
   [ -f "$DRIFT_REPORT" ] || return 0
-  ONE_DRIFT="$DRIFT_REPORT" "$PY" - <<'PYEOF' 2>/dev/null || true
+  ONE_DRIFT="$DRIFT_REPORT" AGENTLAS_OS_ROOT="$_one_root" "$PY" - <<'PYEOF' 2>/dev/null || true
+import os, sys; sys.path.insert(0, os.environ.get("AGENTLAS_OS_ROOT", ""))
+try:
+    from agentlas_cloud.i18n import t
+except Exception:
+    def t(text, **kw): return text
 import json, os
 try:
     r = json.load(open(os.environ["ONE_DRIFT"], encoding="utf-8"))
@@ -1329,17 +1412,17 @@ except Exception:
     raise SystemExit(0)
 f = r.get("findings") or []
 if r.get("status") != "ok":
-    print("runtime drift check unavailable (%s)" % (r.get("reason") or "?"))
+    print(t("runtime drift check unavailable ({reason})").format(reason=(r.get("reason") or "?")))
 elif f:
     kinds = {}
     for x in f:
         kinds[x.get("kind", "?")] = kinds.get(x.get("kind", "?"), 0) + 1
-    print("runtime drift %d (%s) — agentlas-one status --drift" % (len(f), ", ".join("%s %d" % kv for kv in sorted(kinds.items()))))
+    print(t("runtime drift {count} ({kinds}) — agentlas-one status --drift").format(count=len(f), kinds=", ".join("%s %d" % kv for kv in sorted(kinds.items()))))
 PYEOF
 }
 
 cmd_status_drift() {
-  local mod; mod="$(drift_py)" || die "Cannot find runtime_drift.py"
+  local mod; mod="$(drift_py)" || die "$(msg 'Cannot find runtime_drift.py')"
   if [ "${1:-}" = "--now" ]; then shift; drift_check_now "$@"; return $?; fi
   # PRD §5.14 — 안내만 있고 구현이 없던 7일 유예. 이제 확인하면 실제로 조용해진다.
   if [ "${1:-}" = "--ack" ]; then
@@ -1348,23 +1431,35 @@ cmd_status_drift() {
     return $?
   fi
   if [ ! -f "$DRIFT_REPORT" ]; then
-    printf 'Runtime drift: no report yet (checked once a day from the session-end hook).\n'
-    printf '  Run now: agentlas-one status --drift --now\n'
+    printf '%s\n' "$(msg 'Runtime drift: no report yet (checked once a day from the session-end hook).')"
+    printf '%s\n' "$(msg '  Run now: agentlas-one status --drift --now')"
     return 0
   fi
-  ONE_DRIFT="$DRIFT_REPORT" "$PY" - <<'PYEOF'
+  ONE_DRIFT="$DRIFT_REPORT" AGENTLAS_OS_ROOT="$_one_root" "$PY" - <<'PYEOF'
+import os, sys; sys.path.insert(0, os.environ.get("AGENTLAS_OS_ROOT", ""))
+try:
+    from agentlas_cloud.i18n import t
+except Exception:
+    def t(text, **kw): return text
 import json, os
 r = json.load(open(os.environ["ONE_DRIFT"], encoding="utf-8"))
-print("Runtime drift (checked %s): %s" % (r.get("checkedAt", "?"), "unavailable — " + str(r.get("reason")) if r.get("status") != "ok" else ("none" if not r.get("findings") else "%d finding(s)" % len(r["findings"]))))
-for f in r.get("findings") or []:
-    print("  [%s] %s: %s" % (f.get("kind"), f.get("runtime"), f.get("detail")))
-if r.get("findings"):
-    print("  Review before adopting (cooldown 7 days). Pins live in contracts/runtime-registry.json.")
+findings = r.get("findings") or []
+if r.get("status") != "ok":
+    status = t("unavailable — {reason}").format(reason=r.get("reason"))
+elif not findings:
+    status = t("none")
+else:
+    status = t("{count} finding(s)").format(count=len(findings))
+print(t("Runtime drift (checked {checked}): {status}").format(checked=r.get("checkedAt", "?"), status=status))
+for f in findings:
+    print(t("  [{kind}] {runtime}: {detail}").format(kind=f.get("kind"), runtime=f.get("runtime"), detail=f.get("detail")))
+if findings:
+    print(t("  Review before adopting (cooldown 7 days). Pins live in contracts/runtime-registry.json."))
 PYEOF
 }
 
 cmd_status_runtimes() {
-  local mod; mod="$(registry_py)" || die "Cannot find runtime_registry.py"
+  local mod; mod="$(registry_py)" || die "$(msg 'Cannot find runtime_registry.py')"
   "$PY" "$mod" status "$@"
 }
 
@@ -1381,28 +1476,28 @@ except (OSError, ValueError):
     raise SystemExit(1)
 PYEOF
   then
-    printf 'One: disabled\n'
-    printf '  Enable: agentlas-one on [name]\n'
+    printf '%s\n' "$(msg 'One: disabled')"
+    printf '%s\n' "$(msg '  Enable: agentlas-one on [name]')"
     return 0
   fi
   local name since
   name="$(state_read name One)"; since="$(state_read since '')"
-  printf 'One: enabled\n'
-  printf '  Name      : %s\n' "$name"
-  printf '  Since     : %s\n' "${since:-unknown}"
-  printf '  State     : %s\n' "$STATE_FILE"
+  printf '%s\n' "$(msg 'One: enabled')"
+  printf "$(msg '  Name      : %s')\n" "$name"
+  printf "$(msg '  Since     : %s')\n" "${since:-$(msg 'unknown')}"
+  printf "$(msg '  State     : %s')\n" "$STATE_FILE"
   if grep -q "$BEGIN_MARK" "$CLAUDE_MD" 2>/dev/null; then
-    printf '  Directive : installed (%s)\n' "$CLAUDE_MD"
+    printf "$(msg '  Directive : installed (%s)')\n" "$CLAUDE_MD"
   else
-    printf '  Directive : missing; run agentlas-one on again\n'
+    printf '%s\n' "$(msg '  Directive : missing; run agentlas-one on again')"
   fi
   if grep -q 'agentlas-one statusline' "$SETTINGS" 2>/dev/null; then
-    printf '  Status line: configured\n'
+    printf '%s\n' "$(msg '  Status line: configured')"
   else
-    printf '  Status line: missing; run agentlas-one install\n'
+    printf '%s\n' "$(msg '  Status line: missing; run agentlas-one install')"
   fi
   local drift; drift="$(drift_summary)"
-  [ -n "$drift" ] && printf '  Drift     : %s\n' "$drift"
+  [ -n "$drift" ] && printf "$(msg '  Drift     : %s')\n" "$drift"
   return 0
 }
 
@@ -1422,38 +1517,43 @@ workspace_py() {
 
 cmd_workspace() {
   local sub="$1"; shift
-  local mod; mod="$(workspace_py)" || die "Cannot find one_workspace.py"
+  local mod; mod="$(workspace_py)" || die "$(msg 'Cannot find one_workspace.py')"
   "$PY" "$mod" "$sub" --root "$ONE_DIR" "$@"
 }
 
 cmd_memory() {
-  local mod; mod="$(workspace_py)" || die "Cannot find one_workspace.py"
+  local mod; mod="$(workspace_py)" || die "$(msg 'Cannot find one_workspace.py')"
   # The heredoc owns stdin, so pass status through the environment.
-  local raw; raw="$("$PY" "$mod" status --root "$ONE_DIR")" || die "Workspace status failed"
-  ONE_STATUS="$raw" "$PY" <<'PYEOF'
+  local raw; raw="$("$PY" "$mod" status --root "$ONE_DIR")" || die "$(msg 'Workspace status failed')"
+  ONE_STATUS="$raw" AGENTLAS_OS_ROOT="$_one_root" "$PY" <<'PYEOF'
+import os, sys; sys.path.insert(0, os.environ.get("AGENTLAS_OS_ROOT", ""))
+try:
+    from agentlas_cloud.i18n import t
+except Exception:
+    def t(text, **kw): return text
 import json, os
 
 data = json.loads(os.environ["ONE_STATUS"])
 if data.get("status") == "disabled" and data.get("feature") == "memory-hooks":
-    print("Memory is off.")
+    print(t("Memory is off."))
     raise SystemExit(0)
 
 
 def cell(value):
-    return "not seeded" if value == -1 else value
+    return t("not seeded") if value == -1 else value
 
 
 rows = [
-    ("Agent identity    ", data["agentId"]),
-    ("Workspace seeded  ", "yes" if data["seeded"] else "no (agentlas-one seed)"),
-    ("Memory tickets    ", cell(data["tickets"])),
-    ("Curator decisions ", cell(data["curatorDecisions"])),
-    ("Session receipts  ", cell(data["invocations"])),
-    ("Evolution events  ", cell(data["evolutionEvents"])),
+    (t("Agent identity    "), data["agentId"]),
+    (t("Workspace seeded  "), t("yes") if data["seeded"] else t("no (agentlas-one seed)")),
+    (t("Memory tickets    "), cell(data["tickets"])),
+    (t("Curator decisions "), cell(data["curatorDecisions"])),
+    (t("Session receipts  "), cell(data["invocations"])),
+    (t("Evolution events  "), cell(data["evolutionEvents"])),
 ]
-print("One memory status")
+print(t("One memory status"))
 for label, value in rows:
-    print(f"  {label} : {value}")
+    print(t("  {label} : {value}").format(label=label, value=value))
 PYEOF
 }
 
@@ -1467,9 +1567,9 @@ case "${1:-status}" in
   status)     shift; cmd_status "$@" ;;
   memory)     cmd_memory ;;
   seed)       shift; cmd_workspace seed --name "$(state_read name One)" "$@" ;;
-  remember)   shift; [ -n "${1:-}" ] || die "Provide content to remember"; cmd_workspace emit --content "$*" ;;
+  remember)   shift; [ -n "${1:-}" ] || die "$(msg 'Provide content to remember')"; cmd_workspace emit --content "$*" ;;
   curate)     cmd_workspace curate ;;
-  chips|promote|reject) die "experience_chips_retired: review memory and exact file changes with agentlas evolve" ;;
+  chips|promote|reject) die "$(msg 'experience_chips_retired: review memory and exact file changes with agentlas evolve')" ;;
   coverage)   cmd_workspace recall-coverage ;;
   orch)       shift; cmd_orch "$@" ;;
   statusline) cmd_statusline ;;
@@ -1496,5 +1596,5 @@ PYEOF
                 fi
               ) || true
               ( _one_scrub_pythonpath; cmd_workspace stop-hook ${1:+--host "$1"} ) || true ;;
-  *)          die "Usage: agentlas-one {install|on [name]|off|uninstall [--purge]|name <name>|status [--runtimes|--drift]|memory|remember <text>|curate|seed|coverage|orch [role=value...]}" ;;
+  *)          die "$(msg 'Usage: agentlas-one {install|on [name]|off|uninstall [--purge]|name <name>|status [--runtimes|--drift]|memory|remember <text>|curate|seed|coverage|orch [role=value...]}')" ;;
 esac

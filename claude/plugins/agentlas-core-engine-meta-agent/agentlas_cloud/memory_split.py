@@ -51,6 +51,7 @@ from typing import Any, Callable, Iterable, NamedTuple
 from . import agent_home
 from . import long_path
 from . import memory_stores as ms
+from .i18n import add_language_argument, prepare_argv, t
 from .memory_actor_family import memory_actor_ids
 from .memory_scopes import owner_scope_of
 
@@ -2130,7 +2131,9 @@ def delete_account_stores(owner: str) -> dict[str, Any]:
 # --- command line -------------------------------------------------------------------------------------------------
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="memory_split", description="Move memory rows into their own stores; one JSON line per call")
+    argv = prepare_argv(argv)
+    parser = argparse.ArgumentParser(prog="memory_split", description=t("Move memory rows into their own stores; one JSON line per call"))
+    add_language_argument(parser)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("status")
     start_p = commands.add_parser("start")
@@ -2142,18 +2145,18 @@ def main(argv: list[str] | None = None) -> int:
     step_p.add_argument("--budget-seconds", type=float, default=2.0)
     step_p.add_argument("--batch-rows", type=int, default=BATCH_ROWS)
     step_p.add_argument("--rescan", action="store_true")
-    step_p.add_argument("--no-vacuum", action="store_true", help="never VACUUM in this call (the app runs `vacuum` as it ends)")
-    step_p.add_argument("--jsonl", action="store_true", help="also print one JSON line per batch before the final line")
-    vacuum_p = commands.add_parser("vacuum", help="one VACUUM of the root when it is worth it; reports bytes only when it ran")
+    step_p.add_argument("--no-vacuum", action="store_true", help=t("never VACUUM in this call (the app runs `vacuum` as it ends)"))
+    step_p.add_argument("--jsonl", action="store_true", help=t("also print one JSON line per batch before the final line"))
+    vacuum_p = commands.add_parser("vacuum", help=t("one VACUUM of the root when it is worth it; reports bytes only when it ran"))
     vacuum_p.add_argument("--timeout-seconds", type=float, default=5.0)
     revert_p = commands.add_parser("revert")
     revert_p.add_argument("--merge-back", action="store_true")
     commands.add_parser("forget").add_argument("--memory-id", required=True)
     commands.add_parser("delete-account")
-    forget_agent_p = commands.add_parser("forget-agent", help="call BEFORE the agent's folder is deleted; --alias repeats for the ids in its owner.json ids[]")
+    forget_agent_p = commands.add_parser("forget-agent", help=t("call BEFORE the agent's folder is deleted; --alias repeats for the ids in its owner.json ids[]"))
     forget_agent_p.add_argument("--agent-id", required=True)
-    forget_agent_p.add_argument("--alias", action="append", default=[], help="another id of the same agent (owner.json ids[]); used when the folder is already gone")
-    forget_project_p = commands.add_parser("forget-project", help="call BEFORE the project's folder is deleted, with both --project-id (the uid) and --project-path")
+    forget_agent_p.add_argument("--alias", action="append", default=[], help=t("another id of the same agent (owner.json ids[]); used when the folder is already gone"))
+    forget_project_p = commands.add_parser("forget-project", help=t("call BEFORE the project's folder is deleted, with both --project-id (the uid) and --project-path"))
     forget_project_p.add_argument("--project-id", default=None)
     forget_project_p.add_argument("--project-path", default=None)
     args = parser.parse_args(argv)

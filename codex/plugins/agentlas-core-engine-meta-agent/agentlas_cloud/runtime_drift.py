@@ -34,6 +34,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Mapping, Optional
 
+from .i18n import add_language_argument, plural, prepare_argv, t
+
 DEFAULT_ACP_REGISTRY = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json"
 DEFAULT_MATRIX = "https://raw.githubusercontent.com/agentclientprotocol/registry/main/.protocol-matrix/latest.json"
 USER_AGENT = "agentlas-runtime-drift/1.0 (+https://agentlas.ai)"
@@ -213,19 +215,21 @@ def _apply_acks(findings: list[dict]) -> list[dict]:
 
 
 def main(argv: Optional[list[str]] = None) -> int:
+    argv = prepare_argv(argv)
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    add_language_argument(parser)
     root = Path(__file__).resolve().parents[1]
     default_registry = root / "contracts" / "runtime-registry.json"
-    parser.add_argument("--registry", default=str(default_registry), help="our runtime registry (file)")
-    parser.add_argument("--acp-registry", default=DEFAULT_ACP_REGISTRY, help="ACP registry.json (file or URL); 'none' to skip")
-    parser.add_argument("--matrix", default=DEFAULT_MATRIX, help="ACP protocol matrix latest.json (file or URL); 'none' to skip")
-    parser.add_argument("--previous-matrix", default=None, help="previous matrix snapshot for capability diff (file or URL)")
+    parser.add_argument("--registry", default=str(default_registry), help=t("our runtime registry (file)"))
+    parser.add_argument("--acp-registry", default=DEFAULT_ACP_REGISTRY, help=t("ACP registry.json (file or URL); 'none' to skip"))
+    parser.add_argument("--matrix", default=DEFAULT_MATRIX, help=t("ACP protocol matrix latest.json (file or URL); 'none' to skip"))
+    parser.add_argument("--previous-matrix", default=None, help=t("previous matrix snapshot for capability diff (file or URL)"))
     parser.add_argument("--timeout", type=float, default=30.0)
-    parser.add_argument("--json", action="store_true", help="machine-readable output")
-    parser.add_argument("--write", default=None, help="also write the JSON report to this path (atomic); used by agentlas-one")
-    parser.add_argument("--quiet", action="store_true", help="no stdout (for background runs)")
-    parser.add_argument("--ack", action="store_true", help=f"acknowledge the current findings and hide them for {DRIFT_ACK_DAYS} days")
-    parser.add_argument("--all", action="store_true", help="show acknowledged findings too")
+    parser.add_argument("--json", action="store_true", help=t("machine-readable output"))
+    parser.add_argument("--write", default=None, help=t("also write the JSON report to this path (atomic); used by agentlas-one"))
+    parser.add_argument("--quiet", action="store_true", help=t("no stdout (for background runs)"))
+    parser.add_argument("--ack", action="store_true", help=t("Acknowledge the current findings and hide them for {days} days", days=DRIFT_ACK_DAYS))
+    parser.add_argument("--all", action="store_true", help=t("show acknowledged findings too"))
     args = parser.parse_args(argv)
 
     try:
@@ -244,7 +248,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.ack:
         acknowledged = _save_acks(findings)
         if not args.quiet:
-            print(f"check-runtime-drift: acknowledged {acknowledged} finding(s) for {DRIFT_ACK_DAYS} days")
+            print(plural(acknowledged, "check-runtime-drift: acknowledged {count} finding(s) for {days} days", days=DRIFT_ACK_DAYS))
         return 0
     # 유예는 **표시**에만 적용한다. 기계 판독(--json/--write)은 사실 그대로 낸다.
     if not args.all and not args.json and not args.write:
@@ -257,12 +261,12 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(json.dumps({"drift": bool(findings), "findings": findings}, ensure_ascii=False, indent=2))
     else:
         if not findings:
-            print("check-runtime-drift: no drift against ACP registry/matrix")
+            print(t("check-runtime-drift: no drift against ACP registry/matrix"))
         else:
-            print(f"check-runtime-drift: {len(findings)} finding(s) — review, do not auto-apply "
+            print(plural(len(findings), "check-runtime-drift: {count} finding(s) — review, do not auto-apply") + " "
                   f"(acknowledge with `agentlas-one status --drift --ack` to silence for {DRIFT_ACK_DAYS}d)")
             for f in findings:
-                print(f"  [{f['kind']}] {f['runtime']}: {f['detail']}")
+                print(f"  [{f['kind']}] {f['runtime']}: {t(f['detail'])}")
     return 1 if findings else 0
 
 

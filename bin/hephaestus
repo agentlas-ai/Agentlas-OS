@@ -6,6 +6,33 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # runner, and answering "hephaestus:" to someone who ran `agentlas` is the
 # half-renamed confusion this symlink exists to remove.
 self="$(basename "${BASH_SOURCE[0]}")"
+# --lang is accepted anywhere on the command line and becomes the language of
+# this process: help screens, prompts and every engine message read it back.
+if [[ $# -gt 0 ]]; then
+  agentlas_filtered_args=()
+  while [[ $# -gt 0 ]]; do
+    case "${1:-}" in
+      --lang)
+        if [[ $# -ge 2 ]]; then export AGENTLAS_LANG="$2"; shift; fi
+        shift
+        ;;
+      --lang=*)
+        export AGENTLAS_LANG="${1#--lang=}"
+        shift
+        ;;
+      *)
+        agentlas_filtered_args+=("$1")
+        shift
+        ;;
+    esac
+  done
+  if [[ ${#agentlas_filtered_args[@]} -gt 0 ]]; then
+    set -- "${agentlas_filtered_args[@]}"
+  else
+    set --
+  fi
+  unset agentlas_filtered_args
+fi
 # The host spelling is compatibility syntax. Core resolves it to an internal
 # commandId after Python starts, so aliases and runtime adapters never need to
 # duplicate semantic routing rules.
@@ -61,17 +88,15 @@ run_python_module() {
   HEPHAESTUS_RUNTIME_ROOT="$root_native" PYTHONPATH="$root_native${PYTHONPATH:+$path_sep$PYTHONPATH}" "${invocation[@]}"
 }
 
+# Text for a person comes from the phrase catalog, not from a literal here.
+# Bootstrap failures before Python is resolved stay English on purpose: without
+# an interpreter there is no catalog to read.
+msg() {
+  run_python_module agentlas_cloud.i18n phrase "$1"
+}
+
 upload_question() {
-  cat <<'EOF'
-Cloud에 업로드할까요? 다른 사람들은 볼 수 없어요.
-Upload to Cloud? Other people cannot see it.
-
-Agentlas Hub에 업로드할까요? 다른 사람들이 빌려 쓸 수 있어요.
-Upload to Agentlas Hub? Other people can borrow it.
-
-1) Cloud
-2) Agentlas Hub
-EOF
+  run_python_module agentlas_cloud.i18n text upload_question
 }
 
 resolve_upload_folder() {
@@ -93,27 +118,7 @@ resolve_upload_folder() {
 }
 
 upload_usage() {
-  cat <<'EOF' | sed "s|bin/hephaestus|$self|g"
-Usage:
-  bin/hephaestus upload <agent-folder> --visibility <private-link|marketplace> [options]
-  bin/hephaestus upload <agent-folder>                         # ask Cloud vs Hub interactively
-
-Destinations:
-  private-link                 Agentlas Cloud, private access
-  marketplace                  Agentlas Hub, public listing
-  --cloud / --hub              Select the corresponding destination
-
-Options:
-  --dry-run                    Package and review without registering
-  --slug <slug>                Override the package slug
-  --base-url <url>             Use an explicit service base URL
-  --expected-package-hash <sha256>
-  --expected-upload-receipt <sha256>
-  --overwrite-cloud-id <id>    Confirm overwrite of this exact Cloud asset
-  --secret-review <file>       Host-model secret review (give the same file to dry-run and publish)
-  --no-open                    Do not open a browser for sign-in
-  -h, --help                   Show this help without selecting a destination
-EOF
+  run_python_module agentlas_cloud.i18n text upload_usage | sed "s|bin/hephaestus|$self|g"
 }
 
 run_upload_gate() {
@@ -133,12 +138,12 @@ run_upload_gate() {
       cloud|private|private-link) normalized="private-link" ;;
       hub|marketplace|public|agentlas-hub) normalized="marketplace" ;;
       *)
-        echo "Unknown upload visibility: $requested. Use private-link or marketplace." >&2
+        printf "$(msg 'Unknown upload visibility: %s. Use private-link or marketplace.')\n" "$requested" >&2
         return 2
         ;;
     esac
     if [[ -n "$visibility" && "$visibility" != "$normalized" ]]; then
-      echo "Contradictory upload destinations: both $visibility and $normalized were requested." >&2
+      printf "$(msg 'Contradictory upload destinations: both %s and %s were requested.')\n" "$visibility" "$normalized" >&2
       return 2
     fi
     visibility="$normalized"
@@ -148,7 +153,7 @@ run_upload_gate() {
     case "$arg" in
       --visibility)
         if [[ "$#" -lt 2 || "${2:-}" == --* ]]; then
-          echo "Missing value for --visibility. Use private-link or marketplace." >&2
+          printf '%s\n' "$(msg 'Missing value for --visibility. Use private-link or marketplace.')" >&2
           return 2
         fi
         set_upload_visibility "${2:-}" || return $?
@@ -172,7 +177,7 @@ run_upload_gate() {
         ;;
       --slug|--base-url|--expected-package-hash|--expected-upload-receipt|--overwrite-cloud-id|--secret-review|--rent-credits|--ingest-credits|--fork-credits)
         if [[ "$#" -lt 2 || "${2:-}" == --* ]]; then
-          echo "Missing value for $arg." >&2
+          printf "$(msg 'Missing value for %s.')\n" "$arg" >&2
           return 2
         fi
         publish_args+=("$arg" "${2:-}")
@@ -190,12 +195,12 @@ run_upload_gate() {
   done
   unset -f set_upload_visibility
   if [[ "${#folder_args[@]}" -gt 1 ]]; then
-    echo "Choose exactly one upload folder." >&2
+    run_python_module agentlas_cloud.i18n text upload_choose_one >&2
     return 2
   fi
   if [[ -n "${visibility:-}" ]]; then
     if ! target="$(resolve_upload_folder ${folder_args[@]+"${folder_args[@]}"})"; then
-      echo "업로드 대상 에이전트 폴더를 찾지 못했습니다. hephaestus upload <agent-folder> --visibility <private-link|marketplace> 형태로 다시 실행하세요." >&2
+      run_python_module agentlas_cloud.i18n text upload_folder_missing >&2
       return 2
     fi
     run_python_module agentlas_cloud publish "$target" --visibility "$visibility" ${publish_args[@]+"${publish_args[@]}"}
@@ -204,15 +209,15 @@ run_upload_gate() {
   upload_question
   if [[ ! -t 0 ]]; then
     echo '{"status":"input_required","error":"upload_destination_required","performed":false}' >&2
-    echo "No upload performed. Choose Cloud or Agentlas Hub in the chat, then run one explicit command:" >&2
-    echo "  hephaestus upload <agent-folder> --visibility private-link   # Cloud" >&2
-    echo "  hephaestus upload <agent-folder> --visibility marketplace    # Agentlas Hub" >&2
+    printf '%s\n' "$(msg 'No upload performed. Choose Cloud or Agentlas Hub in the chat, then run one explicit command:')" >&2
+    printf '%s\n' "$(msg '  hephaestus upload <agent-folder> --visibility private-link   # Cloud')" >&2
+    printf '%s\n' "$(msg '  hephaestus upload <agent-folder> --visibility marketplace    # Agentlas Hub')" >&2
     return 3
   fi
-  printf 'Select 1 or 2: ' >&2
+  printf '%s' "$(msg 'Select 1 or 2: ')" >&2
   read -r choice
   if ! target="$(resolve_upload_folder ${folder_args[@]+"${folder_args[@]}"})"; then
-    echo "업로드 대상 에이전트 폴더를 찾지 못했습니다. hephaestus upload <agent-folder> 형태로 다시 실행하세요." >&2
+    run_python_module agentlas_cloud.i18n text upload_folder_missing_simple >&2
     return 2
   fi
   case "$(printf '%s' "$choice" | tr '[:upper:]' '[:lower:]')" in
@@ -223,76 +228,16 @@ run_upload_gate() {
       run_python_module agentlas_cloud publish "$target" --visibility marketplace ${publish_args[@]+"${publish_args[@]}"}
       ;;
     *)
-      echo "Upload cancelled. Choose 1 for Cloud or 2 for Agentlas Hub." >&2
+      printf '%s\n' "$(msg 'Upload cancelled. Choose 1 for Cloud or 2 for Agentlas Hub.')" >&2
       return 2
       ;;
   esac
 }
 
 usage() {
-  cat <<'EOF' | sed "s|bin/hephaestus|$self|g"
-Usage:
-  bin/hephaestus --version
-  bin/hephaestus features status|on|off [feature]
-  bin/hephaestus storm on|off|status
-  bin/hephaestus memory on|off|status
-  bin/hephaestus context map on|off|status
-  bin/hephaestus one on|off|status
-  bin/hephaestus career-graph status|ingest|verify|trace|public-card [--project <dir>]
-  bin/hephaestus career-graph query "<question>" [--project <dir>]
-  bin/hephaestus ontology [--gui] [--no-open] [project-dir]
-  bin/hephaestus ontology add <path> [--project <dir>] [--kind company|project|personal] [--scope public|internal|private]
-  bin/hephaestus wizard <agent-folder> [--name <name>]
-  bin/hephaestus security scan <agent-folder> [--strict] [--acknowledge-warn] [--llm-judgment <path>]
-  bin/hephaestus runtime bundle <agent-folder>
-  bin/hephaestus runtime read-agent-file <agent-folder> <path>
-  bin/hephaestus contract scaffold <agent-folder> [--mode single|team|package]
-  bin/hephaestus contract complete <agent-folder> [--slug <slug>] [--mode single|team|package]
-  bin/hephaestus contract verify <agent-folder> [--mode single|team|package]
-  bin/hephaestus contract prompt [--mode single|team|package]
-  bin/hephaestus session [inspect|normalize|validate|preview|merge|ir|compile|promote] [--input <session.jsonl>] [--global-agent]
-  bin/hephaestus package <agent-folder> [--visibility marketplace|private-link]
-  bin/hephaestus publish <agent-folder> --visibility marketplace|private-link [--dry-run] [--expected-package-hash <sha256>] [--expected-upload-receipt <sha256>] [--overwrite-cloud-id <id>] [--secret-review <file>]
-	  bin/hephaestus auth status|login|ensure|logout [--base-url <url>]
-  bin/hephaestus doctor
-  bin/hephaestus hep-update [--check]
-  bin/hephaestus global install|status|remove [--target codex] [--target claude] [--target antigravity]
-  bin/hephaestus plugins list [--project <dir>]
-  bin/hephaestus plugins resolve "<need>" [--project <dir>] [--no-hub]
-  bin/hephaestus project ensure|status [--project <dir>]
-  bin/hephaestus network init|status|reindex
-  bin/hephaestus network add-source <path> | remove-source <path>
-  bin/hephaestus network grant <capability> --target <id> [--scope ...]
-  bin/hephaestus workforce goal-bind <goal-id> <prepared-plan.json> [--project <dir>]
-  bin/hephaestus workforce goal-status [--goal-id <id>] [--project <dir>]
-  bin/hephaestus workforce goal-runtime [--goal-id <id>] [--project <dir>]
-  bin/hephaestus workforce goal-turn <goal-id> <turn-id> reuse|recruit|local-only|blocked|standby [--project <dir>]
-  bin/hephaestus workforce goal-complete <goal-id> --explicit [--project <dir>]
-  bin/hephaestus cards lint [path] | cards migrate <root> --tier restricted|private|plugin|local
-  bin/hephaestus ao lint [dir] | ao graph [--agent <agent>] [dir] | ao query "<query>" [dir]
-  bin/hephaestus ao plan <from> <to> [--max-depth N] [dir]
-  bin/hephaestus ao diff [dir] | ao migrate [dir] [--no-write] [--overwrite]
-  bin/hephaestus route "<request>" [--project <dir>] [--no-hub] [--approve-hub] [--hub-only] [--scope network|cloud] [--caller <agent-id>]
-  bin/hephaestus local-gui "<shortcut>" [--detach] [--no-open]   # restore/open packaged GUI shortcuts
-  bin/hephaestus stormbreaker run "<request>" [--background] [--executor-command <cmd>]  # auto-run pipeline packets
-  bin/hephaestus search "<request>" [--limit 10]     # show cloud + Hub candidates only
-  bin/hephaestus call "agent-a,agent-b" "<context>"  # prepare named Hub/cloud agents
-  bin/hephaestus upload <agent-folder> --visibility private-link|marketplace
-  bin/hephaestus host status|session claude|codex  # inspect or start a standalone host session
-  bin/hephaestus host install|status|remove antigravity|grok  # register the standalone plugin with Antigravity (agy) or Grok
-  bin/hephaestus mcp serve              # stdio MCP server (hephaestus-network)
-
-Examples:
-  bin/hephaestus career-graph ingest --project .
-  bin/hephaestus career-graph query "release failures" --project .
-  bin/hephaestus career-graph public-card --write --project .
-  bin/hephaestus ontology
-  bin/hephaestus ontology --gui .
-  bin/hephaestus ontology add ./company-docs --kind company --scope private
-  bin/hephaestus wizard ./some-agent --name instagram-operator
-  bin/hephaestus security scan ./some-agent --strict
-  bin/hephaestus runtime bundle ./some-agent
-EOF
+  if ! run_python_module agentlas_cloud.i18n text usage | sed "s|bin/hephaestus|$self|g"; then
+    printf '%s\n' "usage: $self <command> [options]"
+  fi
 }
 
 if [[ "${1:-}" == "--version" || "${1:-}" == "-V" || "${1:-}" == "version" ]]; then
@@ -300,10 +245,10 @@ if [[ "${1:-}" == "--version" || "${1:-}" == "-V" || "${1:-}" == "version" ]]; t
   if [[ -f "$root/RELEASE" ]]; then
     release="$(tr -d '\r\n' < "$root/RELEASE")"
   elif [[ -f "$root/scripts/install-all-runtimes.sh" ]]; then
-    release="$(sed -n 's/.*HEPHAESTUS_REF:-\(v[0-9.]*\)}.*/\1/p' "$root/scripts/install-all-runtimes.sh" | head -1)"
+    release="$(sed -n 's/.*HEPHAESTUS_REF:-\(os-\)\{0,1\}v\([0-9.]*\)}.*/v\2/p' "$root/scripts/install-all-runtimes.sh" | head -1)"
   fi
   if [[ -z "$release" ]]; then
-    echo "$self: release metadata is missing." >&2
+    printf "$(msg '%s: release metadata is missing.')\n" "$self" >&2
     exit 1
   fi
   printf '%s %s\n' "$self" "${release#v}"
@@ -361,7 +306,7 @@ case "$command" in
 	        run_python_module agentlas_cloud read-agent-file "$@"
 	        ;;
       *)
-        echo "$self: unknown runtime command: $runtime_sub" >&2
+        printf "$(msg '%s: unknown runtime command: %s')\n" "$self" "$runtime_sub" >&2
         usage >&2
         exit 2
         ;;
@@ -545,8 +490,8 @@ case "$command" in
 	    # that command's own parser (`auth statuss` -> exit 2). This makes the
 	    # top-level dispatcher agree with the level below it.
 	    if [[ $# -eq 0 && "$command" != *[[:space:]]* ]]; then
-	      echo "$self: '$command' is not a hephaestus command." >&2
-	      echo "See: $self --help  ·  to route it as a request: $self \"$command …\"" >&2
+	      printf "$(msg "%s: '%s' is not a hephaestus command.")\n" "$self" "$command" >&2
+	      printf "$(msg 'See: %s --help  ·  to route it as a request: %s "%s …"')\n" "$self" "$self" "$command" >&2
 	      exit 2
 	    fi
 	    # Whitespace-only input is not a request either.

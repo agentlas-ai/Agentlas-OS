@@ -1,0 +1,7 @@
+# Local ontology runtime state: absolute paths and a SQLite file per machine.
+ontology-gui/
+ontology-runtime.json
+ontology-runtime.sqlite
+ontology-runtime.sqlite-shm
+ontology-runtime.sqlite-wal
+ontology-sources.json

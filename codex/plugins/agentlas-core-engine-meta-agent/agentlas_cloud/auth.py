@@ -25,6 +25,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 from typing import Any
+from .i18n import t
 
 _O_BINARY = getattr(os, "O_BINARY", 0)  # Windows: os.open() fds are text mode without it
 
@@ -785,12 +786,12 @@ def login(
     # 자체가 불가능해지는 것이다.
     if opened:
         print(
-            f"A sign-in window should have opened. If you do not see it, open this URL: {auth_url}",
+            t("A sign-in window should have opened. If you do not see it, open this URL: {url}", url=auth_url),
             file=sys.stderr,
             flush=True,
         )
     else:
-        print(f"Open this URL in your browser to sign in: {auth_url}", file=sys.stderr, flush=True)
+        print(t("Open this URL in your browser to sign in: {url}", url=auth_url), file=sys.stderr, flush=True)
     if require_browser_open and open_browser and not opened:
         try:
             server.server_close()

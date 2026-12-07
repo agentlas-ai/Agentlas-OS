@@ -24,6 +24,7 @@ from . import agent_home
 from . import memory_stores as ms
 from .windows_console import no_console_window
 from .first_run import (ORPHAN_SOURCES, ORPHAN_VERSIONS, RECEIPTS, KEEP_EMPTY_TURN_DAYS, STALE_TURN_DAYS, STEP_NAMES, STEPS_SCHEMA, WORK_ROW_GRACE_HOURS, Unreadable, _code, _h8, _iso,
+from .i18n import t
                         _meta, _tables, empty_turn_condition, engines, open_readonly)
 
 _DELETED_NAMES = (("tickets", "tickets"), ("episodes", "episodes"), ("decisions", "decisions"), ("curation_jobs", "curationJobs"), ("translation_jobs", "translationJobs"),
@@ -553,7 +554,7 @@ def run_steps(owner: str, *, only: Iterable[str] = (), homes_ready: bool = False
                 while tb is not None and tb.tb_next is not None:
                     tb = tb.tb_next
                 where = f"{os.path.basename(tb.tb_frame.f_code.co_filename)}:{tb.tb_lineno}" if tb is not None else "?"
-                print(f"first_run step {name} failed: {code} at {where}", file=sys.stderr)
+                print(t("first_run step {step} failed: {code} at {where}", step=name, code=code, where=where), file=sys.stderr)
             # A file another process holds for a moment is not a failure: the next call goes on from what is left.
             step = {"name": name, "state": "remaining" if code == "locked" else "failed", "reason": code}
         steps.append(step)
